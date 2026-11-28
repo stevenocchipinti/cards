@@ -1,5 +1,5 @@
-import { useMutation } from "convex/react";
-import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useMutation, useQuery } from "convex/react";
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { api } from "../../../convex/_generated/api";
 import { LeaveDialog } from "../../components/LeaveDialog.tsx";
 import { getDeviceId } from "../../lib/device.ts";
@@ -9,10 +9,11 @@ import { DESIGN_WIDTH, RING_CENTER_Y, RING_RADIUS } from "../../lib/ringLayout.t
 import { cappedAmount, sendBarState } from "../../lib/sendBar.ts";
 import { isAway, type RoomView } from "../room/types.ts";
 import { ActivityTicker } from "./ActivityTicker.tsx";
+import { Board, HandRow } from "./Cards.tsx";
 import { HostTrayPlaceholder } from "./HostTrayPlaceholder.tsx";
 import { Pots } from "./Pots.tsx";
 import { Rail } from "./Rail.tsx";
-import { Ring, SEAT_BELOW_CENTRE_PX } from "./Ring.tsx";
+import { Ring, SEAT_BELOW_CENTRE_PX, SEAT_CARDS_EXTRA_PX } from "./Ring.tsx";
 import { TopBar } from "./TopBar.tsx";
 import { ringPlayers, sameTarget, tapRingLayout, targetName, type RingLayout, type TargetRef } from "./targets.ts";
 
@@ -73,10 +74,14 @@ export function PlayScreen({
   const send = useMutation(api.chips.send);
   // Each feature's UI only appears when it's on (docs/PRD.md › Milestone 2 › Turning it on).
   const features = resolveFeatures(view.room);
+  const cards = useCards(view, features.cards);
 
   const { slots, aimed } = layout(ringPlayers(view), width);
   // The felt starts below the ring's lowest avatar label, however the layout arranged them.
-  const ringBottom = Math.max(RING_TOP_PX, ...slots.map((s) => s.y + SEAT_BELOW_CENTRE_PX * s.scale));
+  const ringBottom = Math.max(
+    RING_TOP_PX,
+    ...slots.map((s) => s.y + (SEAT_BELOW_CENTRE_PX + (cards.of(s.target._id).length ? SEAT_CARDS_EXTRA_PX : 0)) * s.scale),
+  );
   // A tapped Target wins over an aimed one. One that's gone (Left, Removed) no longer counts.
   const tapped = targetName(view, selected) !== null ? selected : null;
   const target = tapped ?? aimed;
@@ -106,6 +111,15 @@ export function PlayScreen({
     }
   }
 
+  const hand = cards.table && (
+    <HandRow
+      hand={cards.table.myHand}
+      folded={cards.folded}
+      onFold={() => cards.run("fold", setError)}
+      onShow={() => cards.run("show", setError)}
+    />
+  );
+
   return (
     <main ref={ref} className="play" style={{ "--ring-bottom": `${Math.round(ringBottom)}px` } as CSSProperties}>
       <TopBar
@@ -120,11 +134,12 @@ export function PlayScreen({
         isAway={(p) => isAway(online, view, p._id)}
         isTarget={(p) => target?.kind === "player" && target.playerId === p._id}
         onPick={(p) => pick({ kind: "player", playerId: p._id })}
+        cardsOf={cards.table ? (p) => cards.of(p._id) : undefined}
         onHold={onHold && ((p) => onHold({ kind: "player", playerId: p._id }))}
         showChips={features.chips}
       />
       <div className="play__felt">
-        {/* Cards (#19, #20): the Board goes here, above the Pots, when features.cards is on. */}
+        {cards.table && <Board cards={cards.table.board} />}
         {features.chips && (
           <Pots
             view={view}
@@ -136,8 +151,7 @@ export function PlayScreen({
         <ActivityTicker view={view} />
         {feltNote}
       </div>
-      {/* Cards (#20): your Hand, with Fold and Show, joins the rail when features.cards is on. */}
-      {features.chips && (
+      {features.chips ? (
         <Rail
           myChips={myChips}
           amount={amount}
@@ -149,7 +163,20 @@ export function PlayScreen({
           bar={bar}
           onSend={() => void doSend()}
           error={error}
+          hand={hand}
         />
+      ) : (
+        // Cards only: the rail holds just my Hand.
+        hand && (
+          <section className="rail" aria-label="Your Hand">
+            {hand}
+            {error && (
+              <p className="rail__error" role="alert">
+                {error}
+              </p>
+            )}
+          </section>
+        )
       )}
       {overlay}
       <LeaveDialog view={view} open={leaving} onClose={() => setLeaving(false)} />
@@ -163,6 +190,40 @@ export function PlayScreen({
         })}
     </main>
   );
+}
+
+/**
+ * The Room's cards (api.cards.table) when Cards is on, plus Fold and Show. `folded` is whether
+ * I Folded on this device since my Hand was last dealt; the server doesn't say, and it only
+ * changes the hint ("Folded" rather than "No cards yet").
+ */
+function useCards(view: RoomView, on: boolean) {
+  const args = { deviceId: getDeviceId(), roomId: view.room._id };
+  const table = useQuery(api.cards.table, on ? args : "skip") ?? null;
+  const fold = useMutation(api.cards.fold);
+  const show = useMutation(api.cards.show);
+  const [folded, setFolded] = useState(false);
+  const holding = (table?.myHand.length ?? 0) > 0;
+  useEffect(() => {
+    if (holding) setFolded(false);
+  }, [holding]);
+
+  const byPlayer = new Map((table?.hands ?? []).map((h) => [h.playerId as string, h.cards]));
+  return {
+    table,
+    folded: folded && !holding,
+    of: (playerId: string): readonly (string | null)[] => byPlayer.get(playerId) ?? [],
+    async run(what: "fold" | "show", onError: (msg: string | null) => void) {
+      onError(null);
+      try {
+        await (what === "fold" ? fold : show)(args);
+        if (what === "fold") setFolded(true);
+        navigator.vibrate?.(20);
+      } catch (err) {
+        onError(errorMessage(err));
+      }
+    },
+  };
 }
 
 /** The top of the arc, where the felt would start with nobody else at the table. */

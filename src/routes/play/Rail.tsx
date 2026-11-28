@@ -1,4 +1,4 @@
-import { useRef, useState, type PointerEvent } from "react";
+import { useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { dragAmount, dragSteps, TAP_SLOP_PX } from "../../lib/chipDrag.ts";
 import { addToAmount, cappedAmount, isSwipeUp, SWIPE_UP_PX, type SendBarState } from "../../lib/sendBar.ts";
 
@@ -19,14 +19,17 @@ type Props = {
   bar: SendBarState;
   onSend: () => void;
   error: string | null;
+  /** My Hand (#19), the rail's top row when Cards is on. */
+  hand?: ReactNode;
 };
 
 /** My rail along the bottom: my Chips, the amount, the chip buttons and the send bar. */
-export function Rail({ myChips, amount, onAmount, targetName, bar, onSend, error }: Props) {
+export function Rail({ myChips, amount, onAmount, targetName, bar, onSend, error, hand }: Props) {
   const shown = cappedAmount(amount, myChips);
   const [adjusting, setAdjusting] = useState<number | null>(null);
   return (
     <section className="rail" aria-label="Your Chips">
+      {hand}
       <div className="rail__mine">
         <span className="rail__label">YOUR CHIPS</span>
         <span className="rail__mine-value">{myChips.toLocaleString("en")}</span>
