@@ -728,6 +728,41 @@ dialog.sheet::backdrop { background: rgb(0 0 0 / 0.6); overflow: hidden; overscr
   .rail__amount-value { font-size: 36px; }
 }
 
+/* Shorter still (iPhone SE is 375×667): with Cards and Chips both on, the Board and the Pot
+   only fit between the ring and the rail if the cards, the chips and the gaps all shrink. */
+@media (max-height: 700px) {
+  .play__felt { padding-top: calc(var(--ring-bottom, 170px) + 6px + var(--safe-top)); gap: 6px; }
+  .pots { --pot: 76px; }
+  .pots--many { --pot: 66px; }
+  .pot { gap: 4px; }
+  .board { gap: 5px; }
+  .board .card--m { width: 36px; height: 50px; font-size: 18px; border-radius: 5px; }
+  .board .card--m .card__suit { font-size: 15px; }
+  /* The Hand's fan is laid out in px for 46×64 cards (RAIL_FAN), so scale it as a whole. */
+  .hand { zoom: 0.78; }
+  .hand--empty { zoom: 0.78; }
+  .hand-row { height: 50px; }
+  .rail { gap: 6px; padding-top: 6px; padding-bottom: calc(8px + var(--safe-bottom)); }
+  /* YOUR CHIPS moves up beside the amount: the label over the count on the left, sharing the
+     amount's line (the negative margin is its height plus the rail's gap). */
+  .rail__mine { flex-direction: column; justify-content: center; align-items: flex-start; gap: 2px; height: 32px; margin-bottom: -38px; }
+  .rail__label { font-size: 11px; line-height: 1; }
+  .rail__mine-value { font-size: 18px; line-height: 1; }
+  .rail__amount { height: 32px; padding-left: 96px; }
+  .rail__amount-value { font-size: 30px; }
+  .chip-btn { width: 52px; height: 52px; }
+  .chip-btn__face { width: 44px; height: 44px; border-width: 4px; font-size: 14px; }
+  .chip-btn--100 .chip-btn__face { font-size: 13px; }
+  .send-bar { min-height: 48px; }
+}
+/* 360×640 with a crowded (staggered) ring needs a few px more. */
+@media (max-height: 660px) {
+  .play__felt { gap: 4px; }
+  .pots { --pot: 72px; }
+  .board .card--m { width: 32px; height: 45px; font-size: 16px; }
+  .board .card--m .card__suit { font-size: 14px; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .ring-seat, .chip-btn, .send-bar__content, .hand__card, .hand__card > .card--back { transition: none; }
 }
