@@ -98,7 +98,7 @@ describe("Start", () => {
     expect(cards).toHaveLength(52);
     expect(new Set(cards.map((c) => c.card)).size).toBe(52);
     expect(cards.every((c) => c.place === "deck" && !c.faceUp)).toBe(true);
-    expect(await s.view(ALICE)).toEqual({ deckCount: 52, muckCount: 0, board: [], hands: [], myHand: [] });
+    expect(await s.view(ALICE)).toEqual({ deckCount: 52, muckCount: 0, board: [], hands: [], myHand: [], folded: false });
   });
 
   test("adds 2 Jokers when asked", async () => {
@@ -314,6 +314,39 @@ describe("fold and its Reversal", () => {
     await expect(s.t.mutation(api.cards.reverse, { ...s.as(HOST), moveId: foldId })).rejects.toThrow(/after a Shuffle/);
   });
 
+  test("the caller's view remembers a Fold, private to them, until a Reversal, Deal or Shuffle", async () => {
+    const s = await setup();
+    const folded = async (deviceId: string) => (await s.view(deviceId))!.folded;
+    expect(await folded(ALICE)).toBe(false);
+    await s.t.mutation(api.cards.deal, { ...s.as(HOST), playerIds: [s.alice, s.bob], count: 2 });
+    const foldId = await s.t.mutation(api.cards.fold, s.as(ALICE));
+    // A fresh query, as after a reload, still says Folded; nobody else is told.
+    expect(await folded(ALICE)).toBe(true);
+    expect(await folded(BOB)).toBe(false);
+    expect(await folded(HOST)).toBe(false);
+
+    const revId = await s.t.mutation(api.cards.reverse, { ...s.as(HOST), moveId: foldId });
+    expect(await folded(ALICE)).toBe(false);
+    await s.t.mutation(api.cards.reverse, { ...s.as(HOST), moveId: revId });
+    expect(await folded(ALICE)).toBe(true);
+
+    await s.t.mutation(api.cards.deal, { ...s.as(HOST), playerIds: [s.alice], count: 1 });
+    expect(await folded(ALICE)).toBe(false);
+
+    await s.t.mutation(api.cards.fold, s.as(ALICE));
+    expect(await folded(ALICE)).toBe(true);
+    await s.t.mutation(api.cards.shuffle, s.as(HOST));
+    expect(await folded(ALICE)).toBe(false);
+  });
+
+  test("a Deal to someone else doesn't clear my Fold", async () => {
+    const s = await setup();
+    await s.t.mutation(api.cards.deal, { ...s.as(HOST), playerIds: [s.alice], count: 2 });
+    await s.t.mutation(api.cards.fold, s.as(ALICE));
+    await s.t.mutation(api.cards.deal, { ...s.as(HOST), playerIds: [s.bob], count: 2 });
+    expect((await s.view(ALICE))!.folded).toBe(true);
+  });
+
   test("only Folds can be reversed", async () => {
     const s = await setup();
     const dealId = await s.t.mutation(api.cards.deal, { ...s.as(HOST), playerIds: [s.alice], count: 1 });
@@ -336,7 +369,7 @@ describe("shuffle", () => {
     const after = cards.sort((a, b) => a.position - b.position).map((c) => c.card);
     expect(new Set(after.map((_, i) => cards[i]!.position)).size).toBe(52);
     expect(after).not.toEqual(before);
-    expect(await s.view(BOB)).toEqual({ deckCount: 52, muckCount: 0, board: [], hands: [], myHand: [] });
+    expect(await s.view(BOB)).toEqual({ deckCount: 52, muckCount: 0, board: [], hands: [], myHand: [], folded: false });
     expect((await s.feed(BOB))[0]).toMatchObject({ kind: "shuffle", count: 52 });
   });
 });

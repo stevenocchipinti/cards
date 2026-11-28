@@ -119,6 +119,7 @@ export const deal = mutation({
       next.set(playerId, position + 1);
       await ctx.db.patch("cards", deck[i]!._id, { place: "hand", playerId, position, faceUp: false });
     }
+    for (const id of args.playerIds) await ctx.db.patch("players", id, { foldedEpoch: undefined });
     return await record(ctx, room, "deal", {
       byPlayerId: host._id,
       count: order.length,
@@ -165,6 +166,7 @@ export const fold = mutation({
     const hand = handOf(all, player._id);
     if (hand.length === 0) fail("You have no cards to Fold");
     const moved = await toMuck(ctx, all, hand);
+    await ctx.db.patch("players", player._id, { foldedEpoch: room.cardEpoch ?? 0 });
     return await record(ctx, room, "fold", {
       byPlayerId: player._id,
       playerId: player._id,
@@ -298,6 +300,8 @@ export const reverse = mutation({
       into = "muck";
       moved = await toMuck(ctx, all, cards.map(({ card }) => card!));
     }
+    // Back in the Hand means not Folded; mucked again means Folded again.
+    await ctx.db.patch("players", player!._id, { foldedEpoch: into === "muck" ? (room.cardEpoch ?? 0) : undefined });
     return await record(ctx, room, "reversal", {
       byPlayerId: host._id,
       playerId: player!._id,
@@ -333,6 +337,8 @@ export const table = query({
       hands: v.array(handView),
       /** The caller's own Hand, faces included. */
       myHand: v.array(v.object({ card: v.string(), faceUp: v.boolean() })),
+      /** Whether the caller holds nothing because they Folded since the last Shuffle or Deal to them. */
+      folded: v.boolean(),
     }),
   ),
   handler: async (ctx, args) => {
@@ -350,12 +356,14 @@ export const table = query({
         return { playerId, count: hand.length, cards: hand.map((c) => (c.faceUp ? c.card : null)) };
       })
       .filter((h) => h.count > 0);
+    const myHand = handOf(all, player._id).map((c) => ({ card: c.card, faceUp: c.faceUp }));
     return {
       deckCount: all.filter((c) => c.place === "deck").length,
       muckCount: all.filter((c) => c.place === "muck").length,
       board: all.filter((c) => c.place === "board").map((c) => c.card),
       hands,
-      myHand: handOf(all, player._id).map((c) => ({ card: c.card, faceUp: c.faceUp })),
+      myHand,
+      folded: myHand.length === 0 && player.foldedEpoch === (room.cardEpoch ?? 0),
     };
   },
 });

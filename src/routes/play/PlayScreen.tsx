@@ -1,5 +1,5 @@
 import { useMutation, useQuery } from "convex/react";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from "react";
 import { api } from "../../../convex/_generated/api";
 import { LeaveDialog } from "../../components/LeaveDialog.tsx";
 import { getDeviceId } from "../../lib/device.ts";
@@ -193,31 +193,24 @@ export function PlayScreen({
 }
 
 /**
- * The Room's cards (api.cards.table) when Cards is on, plus Fold and Show. `folded` is whether
- * I Folded on this device since my Hand was last dealt; the server doesn't say, and it only
- * changes the hint ("Folded" rather than "No cards yet").
+ * The Room's cards (api.cards.table) when Cards is on, plus Fold and Show. `folded` comes from
+ * the server, so the hint still says "Folded" rather than "No cards yet" after a reload.
  */
 function useCards(view: RoomView, on: boolean) {
   const args = { deviceId: getDeviceId(), roomId: view.room._id };
   const table = useQuery(api.cards.table, on ? args : "skip") ?? null;
   const fold = useMutation(api.cards.fold);
   const show = useMutation(api.cards.show);
-  const [folded, setFolded] = useState(false);
-  const holding = (table?.myHand.length ?? 0) > 0;
-  useEffect(() => {
-    if (holding) setFolded(false);
-  }, [holding]);
 
   const byPlayer = new Map((table?.hands ?? []).map((h) => [h.playerId as string, h.cards]));
   return {
     table,
-    folded: folded && !holding,
+    folded: table?.folded ?? false,
     of: (playerId: string): readonly (string | null)[] => byPlayer.get(playerId) ?? [],
     async run(what: "fold" | "show", onError: (msg: string | null) => void) {
       onError(null);
       try {
         await (what === "fold" ? fold : show)(args);
-        if (what === "fold") setFolded(true);
         navigator.vibrate?.(20);
       } catch (err) {
         onError(errorMessage(err));

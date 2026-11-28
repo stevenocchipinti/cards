@@ -83,6 +83,11 @@ export default defineSchema({
     color: v.string(),
     chips: v.number(),
     status: v.union(v.literal("active"), v.literal("left"), v.literal("removed")),
+    /**
+     * room.cardEpoch when this Player last Folded, for their Hand's "Folded" hint. Cleared by a
+     * Deal to them or a Fold Reversal; a Shuffle changes cardEpoch, so it stops matching.
+     */
+    foldedEpoch: v.optional(v.number()),
   })
     .index("by_roomId_and_status", ["roomId", "status"])
     .index("by_roomId_and_deviceId_and_status", ["roomId", "deviceId", "status"])
