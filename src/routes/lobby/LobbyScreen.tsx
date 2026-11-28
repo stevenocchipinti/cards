@@ -6,7 +6,9 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { LeaveDialog } from "../../components/LeaveDialog.tsx";
 import { getDeviceId } from "../../lib/device.ts";
 import { errorMessage } from "../../lib/errors.ts";
+import { resolveFeatures } from "../../lib/features.ts";
 import { seatedPlayers, type RoomView } from "../room/types.ts";
+import { FeaturesPanel } from "./FeaturesPanel.tsx";
 import { SeatingOrder } from "./SeatingOrder.tsx";
 
 type Props = { view: RoomView; online: Set<string> | undefined };
@@ -59,6 +61,8 @@ export function LobbyScreen({ view, online }: Props) {
         {seatError && <p className="error" role="alert">{seatError}</p>}
       </section>
 
+      <FeaturesPanel view={view} />
+
       {view.isHost ? <HostControls view={view} /> : <p className="waiting">Waiting for the Host to start</p>}
 
       <button type="button" className="btn btn--wood btn--block" onClick={() => setLeaving(true)}>
@@ -75,6 +79,8 @@ function HostControls({ view }: { view: RoomView }) {
   const setStartingChips = useMutation(api.rooms.setStartingChips);
   const startRoom = useMutation(api.rooms.startRoom);
   const saved = view.room.startingChips;
+  // Starting Chips only matters when Chips is on.
+  const chips = resolveFeatures(view.room).chips;
   const [draft, setDraft] = useState(String(saved));
   const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -110,7 +116,7 @@ function HostControls({ view }: { view: RoomView }) {
     setBusy(true);
     setError(null);
     // Make sure a just-typed Starting Chips value lands before the Room starts.
-    const ok = await save();
+    const ok = chips ? await save() : true;
     if (!ok) {
       setBusy(false);
       return;
@@ -127,31 +133,33 @@ function HostControls({ view }: { view: RoomView }) {
   return (
     <form className="panel" onSubmit={submit} aria-labelledby={`${inputId}-h`}>
       <h2 id={`${inputId}-h`}>Host setup</h2>
-      <div className="field">
-        <label htmlFor={inputId}>Starting Chips for each Player</label>
-        <input
-          id={inputId}
-          className="input input--number"
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          autoComplete="off"
-          enterKeyHint="done"
-          value={draft}
-          onFocus={() => setEditing(true)}
-          onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 10))}
-          onBlur={() => {
-            setEditing(false);
-            void save();
-          }}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              e.currentTarget.blur();
-            }
-          }}
-        />
-      </div>
+      {chips && (
+        <div className="field">
+          <label htmlFor={inputId}>Starting Chips for each Player</label>
+          <input
+            id={inputId}
+            className="input input--number"
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            autoComplete="off"
+            enterKeyHint="done"
+            value={draft}
+            onFocus={() => setEditing(true)}
+            onChange={(e) => setDraft(e.target.value.replace(/\D/g, "").slice(0, 10))}
+            onBlur={() => {
+              setEditing(false);
+              void save();
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                e.currentTarget.blur();
+              }
+            }}
+          />
+        </div>
+      )}
       {error && <p className="error" role="alert">{error}</p>}
       <button type="submit" className="btn btn--block" disabled={busy}>
         {busy ? "Starting…" : "Start"}

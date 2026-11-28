@@ -4,6 +4,7 @@ import { api } from "../../../convex/_generated/api";
 import { LeaveDialog } from "../../components/LeaveDialog.tsx";
 import { getDeviceId } from "../../lib/device.ts";
 import { errorMessage } from "../../lib/errors.ts";
+import { resolveFeatures } from "../../lib/features.ts";
 import { DESIGN_WIDTH, RING_CENTER_Y, RING_RADIUS } from "../../lib/ringLayout.ts";
 import { cappedAmount, sendBarState } from "../../lib/sendBar.ts";
 import { isAway, type RoomView } from "../room/types.ts";
@@ -68,6 +69,8 @@ export function PlayScreen({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const send = useMutation(api.chips.send);
+  // Each feature's UI only appears when it's on (docs/PRD.md › Milestone 2 › Turning it on).
+  const features = resolveFeatures(view.room);
 
   const { slots, aimed } = layout(ringPlayers(view), width);
   // The felt starts below the ring's lowest avatar label, however the layout arranged them.
@@ -116,29 +119,36 @@ export function PlayScreen({
         isTarget={(p) => target?.kind === "player" && target.playerId === p._id}
         onPick={(p) => pick({ kind: "player", playerId: p._id })}
         onHold={onHold && ((p) => onHold({ kind: "player", playerId: p._id }))}
+        showChips={features.chips}
       />
       <div className="play__felt">
-        <Pots
-          view={view}
-          isTarget={(pot) => target?.kind === "pot" && target.potId === pot._id}
-          onPick={(pot) => pick({ kind: "pot", potId: pot._id })}
-          onHold={onHold && ((pot) => onHold({ kind: "pot", potId: pot._id }))}
-        />
+        {/* Cards (#19, #20): the Board goes here, above the Pots, when features.cards is on. */}
+        {features.chips && (
+          <Pots
+            view={view}
+            isTarget={(pot) => target?.kind === "pot" && target.potId === pot._id}
+            onPick={(pot) => pick({ kind: "pot", potId: pot._id })}
+            onHold={onHold && ((pot) => onHold({ kind: "pot", potId: pot._id }))}
+          />
+        )}
         <ActivityTicker view={view} />
         {feltNote}
       </div>
-      <Rail
-        myChips={myChips}
-        amount={amount}
-        onAmount={(n) => {
-          setError(null);
-          setAmount(n);
-        }}
-        targetName={name}
-        bar={bar}
-        onSend={() => void doSend()}
-        error={error}
-      />
+      {/* Cards (#20): your Hand, with Fold and Show, joins the rail when features.cards is on. */}
+      {features.chips && (
+        <Rail
+          myChips={myChips}
+          amount={amount}
+          onAmount={(n) => {
+            setError(null);
+            setAmount(n);
+          }}
+          targetName={name}
+          bar={bar}
+          onSend={() => void doSend()}
+          error={error}
+        />
+      )}
       {overlay}
       <LeaveDialog view={view} open={leaving} onClose={() => setLeaving(false)} />
       {hostOpen &&

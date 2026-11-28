@@ -2,6 +2,7 @@ import { useMutation } from "convex/react";
 import { useEffect, useId, useState } from "react";
 import { api } from "../../../../convex/_generated/api";
 import { getDeviceId } from "../../../lib/device.ts";
+import { resolveFeatures } from "../../../lib/features.ts";
 import { holderChips } from "../../../lib/hostTray.ts";
 import type { HostTrayContext } from "../PlayScreen.tsx";
 import { targetName, type TargetRef } from "../targets.ts";
@@ -53,6 +54,8 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
   const otherPlayer = sel?.kind === "player" && sel.playerId !== view.me._id ? sel : null;
   const potsWithChips = view.pots.filter((p) => p.chips > 0).length;
   const roomArgs = { deviceId: getDeviceId(), roomId: view.room._id };
+  // The Bank, Awards, Corrections and Pots belong to Chips; Cards (#21) adds its own section.
+  const { chips } = resolveFeatures(view.room);
 
   function open(p: PanelName) {
     setDone(null);
@@ -73,7 +76,7 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
         setConfirm(null);
         setSelected(null);
         clearTarget();
-        setDone(`Removed ${name}. Their Chips went back to the Bank.`);
+        setDone(chips ? `Removed ${name}. Their Chips went back to the Bank.` : `Removed ${name}.`);
       }
     } else if (confirm === "handOver") {
       const ok = await confirmRun.run(() => handOverHost({ ...roomArgs, playerId: otherPlayer.playerId }));
@@ -93,9 +96,11 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
           ×
         </button>
       </header>
-      <p className="tray__bank">
-        Bank: {(view.bank?.chipsOut ?? 0).toLocaleString("en")} Chips out · unlimited
-      </p>
+      {chips && (
+        <p className="tray__bank">
+          Bank: {(view.bank?.chipsOut ?? 0).toLocaleString("en")} Chips out · unlimited
+        </p>
+      )}
 
       {Panel ? (
         <Panel
@@ -112,8 +117,8 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
           <HolderSelect
             label="Selected"
             view={view}
-            kinds={["player", "pot"]}
-            placeholder="Nobody: tap a Player or Pot"
+            kinds={chips ? ["player", "pot"] : ["player"]}
+            placeholder={chips ? "Nobody: tap a Player or Pot" : "Nobody: tap a Player"}
             value={sel}
             onChange={(h) => {
               setDone(null);
@@ -126,21 +131,25 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
             </p>
           )}
           <div className="tray__grid">
-            <button type="button" className="tray-btn tray-btn--gold" disabled={potsWithChips === 0} onClick={() => open("award")}>
-              {sel?.kind === "player" ? `Award a Pot to ${selName}` : "Award a Pot"}
-            </button>
-            <button type="button" className="tray-btn tray-btn--mint" onClick={() => open("give")}>
-              {sel ? `Give from Bank to ${selName}` : "Give from Bank"}
-            </button>
-            <button type="button" className="tray-btn" disabled={sel !== null && selChips === 0} onClick={() => open("reclaim")}>
-              {sel ? `Reclaim from ${selName}` : "Reclaim to Bank"}
-            </button>
-            <button type="button" className="tray-btn" onClick={() => open("correct")}>
-              Correction
-            </button>
-            <button type="button" className="tray-btn" onClick={() => open("newPot")}>
-              New Pot
-            </button>
+            {chips && (
+              <>
+                <button type="button" className="tray-btn tray-btn--gold" disabled={potsWithChips === 0} onClick={() => open("award")}>
+                  {sel?.kind === "player" ? `Award a Pot to ${selName}` : "Award a Pot"}
+                </button>
+                <button type="button" className="tray-btn tray-btn--mint" onClick={() => open("give")}>
+                  {sel ? `Give from Bank to ${selName}` : "Give from Bank"}
+                </button>
+                <button type="button" className="tray-btn" disabled={sel !== null && selChips === 0} onClick={() => open("reclaim")}>
+                  {sel ? `Reclaim from ${selName}` : "Reclaim to Bank"}
+                </button>
+                <button type="button" className="tray-btn" onClick={() => open("correct")}>
+                  Correction
+                </button>
+                <button type="button" className="tray-btn" onClick={() => open("newPot")}>
+                  New Pot
+                </button>
+              </>
+            )}
             <button type="button" className="tray-btn" onClick={() => setLogOpen(true)}>
               Activity log
             </button>
@@ -176,14 +185,18 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
           }}
         >
           {confirm === "end" && <p>Chips stop moving and the Room Code is freed. This can't be undone.</p>}
-          {confirm === "remove" && (
+          {confirm === "remove" && chips && (
             <p>
               {selName}'s {selChips.toLocaleString("en")} Chips go back to the Bank, and they lose their seat. If they join
               again they'll be a new Player with no Chips.
             </p>
           )}
+          {confirm === "remove" && !chips && <p>They lose their seat. If they join again they'll be a new Player.</p>}
           {confirm === "handOver" && (
-            <p>They'll control the Bank and Pots, and you'll be a Player. Only they can hand it back.</p>
+            <p>
+              They'll {chips ? "control the Bank and Pots" : "run the Room"}, and you'll be a Player. Only they can hand it
+              back.
+            </p>
           )}
         </ConfirmDialog>
       )}

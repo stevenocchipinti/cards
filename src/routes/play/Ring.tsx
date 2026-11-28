@@ -12,6 +12,8 @@ type Props = {
   onPick: (p: PublicPlayer) => void;
   /** Compass mode: a long-press locks a Bearing to this Player. */
   onHold?: (p: PublicPlayer) => void;
+  /** Show each Player's Chip count. Off when the Room doesn't use Chips. */
+  showChips?: boolean;
 };
 
 /** Avatar diameter at scale 1; its centre sits on the slot's point. */
@@ -23,7 +25,7 @@ export const SEAT_BELOW_CENTRE_PX = 66;
  * The ring: one big faint circle of which only the top arc shows, and an avatar for each
  * other Player at the place the layout gives it. Positions are in screen px from the top.
  */
-export function Ring({ width, slots, isAway, isTarget, onPick, onHold }: Props) {
+export function Ring({ width, slots, isAway, isTarget, onPick, onHold, showChips = true }: Props) {
   const hold = useHold(onHold);
   return (
     <>
@@ -56,7 +58,7 @@ export function Ring({ width, slots, isAway, isTarget, onPick, onHold }: Props) 
                   zIndex: 1000 - Math.round(y),
                 }}
                 aria-pressed={selected}
-                aria-label={`${p.name}, ${chips} Chips${away ? ", Away" : ""}`}
+                aria-label={`${p.name}${showChips ? `, ${chips} Chips` : ""}${away ? ", Away" : ""}`}
                 {...hold.bind(p)}
                 onClick={() => {
                   if (!hold.wasHeld()) onPick(p);
@@ -68,7 +70,7 @@ export function Ring({ width, slots, isAway, isTarget, onPick, onHold }: Props) 
                   {p.name}
                   {edge === "right" && " ›"}
                 </span>
-                <span className="ring-seat__chips">{chips}</span>
+                {showChips && <span className="ring-seat__chips">{chips}</span>}
               </button>
             </li>
           );
