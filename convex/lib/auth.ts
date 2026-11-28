@@ -54,3 +54,20 @@ export function requireInPlay(room: Doc<"rooms">) {
   requireNotEnded(room);
   if (room.stage !== "inPlay") fail("The Room hasn't started yet");
 }
+
+/** Chips is on unless the Host turned it off in the Lobby (older Rooms have no setting). */
+export function chipsOn(room: Doc<"rooms">) {
+  return room.chipsEnabled !== false;
+}
+
+export function cardsOn(room: Doc<"rooms">) {
+  return room.cardsEnabled === true;
+}
+
+export function requireChips(room: Doc<"rooms">) {
+  if (!chipsOn(room)) fail("Chips is turned off in this Room");
+}
+
+export function requireCards(room: Doc<"rooms">) {
+  if (!cardsOn(room)) fail("Cards is turned off in this Room");
+}

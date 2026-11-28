@@ -1,10 +1,13 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { createDeck, muckHand } from "./cards";
 import { MAX_POTS, moveChips } from "./chips";
 import { stage } from "./schema";
 import {
+  cardsOn,
   checkDeviceId,
+  chipsOn,
   fail,
   findPlayer,
   requireHost,
@@ -117,7 +120,7 @@ async function requireOtherActivePlayer(
   return other;
 }
 
-/** Takes a Player out of the Room: their Chips go to the Bank and they lose their seat. */
+/** Takes a Player out of the Room: their Chips go to the Bank, their Hand to the Muck, and they lose their seat. */
 async function takeOut(
   ctx: MutationCtx,
   room: Doc<"rooms">,
@@ -136,6 +139,7 @@ async function takeOut(
       byPlayerId: by._id,
     });
   }
+  await muckHand(ctx, room, player, by, how);
   await ctx.db.patch("players", player._id, { status: how === "leave" ? "left" : "removed" });
   await ctx.db.patch("rooms", room._id, {
     seatingOrder: room.seatingOrder.filter((id) => id !== player._id),
@@ -225,6 +229,9 @@ export const getRoom = query({
         seatingOrder: v.array(v.id("players")),
         hostPlayerId: v.union(v.id("players"), v.null()),
         endedAt: v.union(v.number(), v.null()),
+        cardsEnabled: v.boolean(),
+        chipsEnabled: v.boolean(),
+        jokers: v.boolean(),
       }),
       me: publicPlayer,
       isHost: v.boolean(),
@@ -268,6 +275,9 @@ export const getRoom = query({
         seatingOrder: room.seatingOrder,
         hostPlayerId: room.hostPlayerId ?? null,
         endedAt: room.endedAt ?? null,
+        cardsEnabled: cardsOn(room),
+        chipsEnabled: chipsOn(room),
+        jokers: room.jokers === true,
       },
       me: toPublicPlayer(player),
       isHost,
@@ -329,6 +339,34 @@ export const setStartingChips = mutation({
   },
 });
 
+/**
+ * Host, Lobby only: turn Cards and Chips on or off, and add Jokers to the Deck. Leave a field
+ * out to keep it as it is. At least one of Cards and Chips stays on.
+ */
+export const setFeatures = mutation({
+  args: {
+    deviceId: v.string(),
+    roomId: v.id("rooms"),
+    cardsEnabled: v.optional(v.boolean()),
+    chipsEnabled: v.optional(v.boolean()),
+    jokers: v.optional(v.boolean()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { room } = await requireHost(ctx, args.roomId, args.deviceId);
+    if (room.stage !== "lobby") fail("Cards and Chips can only be turned on or off in the Lobby");
+    const cardsEnabled = args.cardsEnabled ?? cardsOn(room);
+    const chipsEnabled = args.chipsEnabled ?? chipsOn(room);
+    if (!cardsEnabled && !chipsEnabled) fail("Turn on Cards, Chips or both");
+    await ctx.db.patch("rooms", room._id, {
+      cardsEnabled,
+      chipsEnabled,
+      jokers: args.jokers ?? room.jokers === true,
+    });
+    return null;
+  },
+});
+
 /** Host: the clockwise Seating Order. Must list every active Player exactly once. */
 export const setSeatingOrder = mutation({
   args: { deviceId: v.string(), roomId: v.id("rooms"), seatingOrder: v.array(v.id("players")) },
@@ -350,7 +388,10 @@ export const setSeatingOrder = mutation({
   },
 });
 
-/** Host: moves the Room In Play and gives every Player present the Starting Chips from the Bank. */
+/**
+ * Host: moves the Room In Play. With Chips on, every Player present gets the Starting Chips
+ * from the Bank; with Cards on, the Deck is made and shuffled, with every Hand empty.
+ */
 export const startRoom = mutation({
   args: { deviceId: v.string(), roomId: v.id("rooms") },
   returns: v.null(),
@@ -358,7 +399,8 @@ export const startRoom = mutation({
     const { room, player: host } = await requireHost(ctx, args.roomId, args.deviceId);
     if (room.stage !== "lobby") fail("The Room has already started");
     await ctx.db.patch("rooms", room._id, { stage: "inPlay" });
-    if (room.startingChips > 0) {
+    if (cardsOn(room)) await createDeck(ctx, room);
+    if (chipsOn(room) && room.startingChips > 0) {
       for (const playerId of room.seatingOrder) {
         await moveChips(ctx, {
           roomId: room._id,
@@ -375,7 +417,7 @@ export const startRoom = mutation({
 });
 
 /**
- * Leave the Room for good: your Chips go to the Bank. The Host must either hand the role
+ * Leave the Room for good: your Chips go to the Bank and your Hand to the Muck. The Host must either hand the role
  * to another Player (handOverTo) or end the Room for everyone (endRoom: true).
  */
 export const leaveRoom = mutation({

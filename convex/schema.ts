@@ -33,6 +33,24 @@ export const transferKind = v.union(
   v.literal("removal"), // a removed Player's Chips returning to the Bank
 );
 
+/** Where a card is. A Hand belongs to one Player (cards.playerId). */
+export const cardPlace = v.union(v.literal("deck"), v.literal("hand"), v.literal("board"), v.literal("muck"));
+
+export const cardMoveKind = v.union(
+  v.literal("deal"), // Host: cards from the Deck to chosen Players' Hands, face down
+  v.literal("board"), // Host: cards from the Deck to the Board, face up
+  v.literal("fold"), // a Player's whole Hand to the Muck
+  v.literal("show"), // a Player turning their whole Hand face up
+  v.literal("showAll"), // Host: every Hand with cards turned face up
+  v.literal("shuffle"), // Host: every card back to the Deck in a new order
+  v.literal("reversal"), // Host: undoes a Fold (or a Reversal of one)
+  v.literal("leave"), // a leaving Player's Hand going to the Muck
+  v.literal("removal"), // a removed Player's Hand going to the Muck
+);
+
+/** Cards turned face up by a move: the Board's (playerId unset) or a Player's shown Hand. */
+export const faceUpCards = v.object({ playerId: v.optional(v.id("players")), cards: v.array(v.string()) });
+
 export default defineSchema({
   rooms: defineTable({
     code: v.string(),
@@ -45,6 +63,14 @@ export default defineSchema({
     endedAt: v.optional(v.number()),
     /** The client's id for the New Room request, so a double tap or retry returns this Room. */
     createRequestId: v.optional(v.string()),
+    /** Host, Lobby: whether the Room uses a Deck. Unset means off. */
+    cardsEnabled: v.optional(v.boolean()),
+    /** Host, Lobby: whether the Room uses Chips. Unset means on, as Rooms were before Cards. */
+    chipsEnabled: v.optional(v.boolean()),
+    /** Host, Lobby: add 2 Jokers to the Deck. */
+    jokers: v.optional(v.boolean()),
+    /** Counts Shuffles (the Deck made at Start is 1), so a Fold can't be reversed after the next. */
+    cardEpoch: v.optional(v.number()),
   })
     .index("by_code_and_stage", ["code", "stage"])
     .index("by_createRequestId", ["createRequestId"]),
@@ -89,6 +115,49 @@ export default defineSchema({
     contributionChanges: v.optional(
       v.array(v.object({ potId: v.id("pots"), playerId: v.id("players"), delta: v.number() })),
     ),
+  })
+    .index("by_roomId", ["roomId"])
+    .index("by_reversesId", ["reversesId"]),
+
+  /**
+   * One row per card in a Room's Deck (at most 54). Secret: a card's identity is only ever
+   * sent to its holder unless it's face up (the Board, or a shown Hand). Never return a hidden
+   * card's _id either, or a client could follow it from a face-up place into a hidden one.
+   */
+  cards: defineTable({
+    roomId: v.id("rooms"),
+    card: v.string(), // a CardCode from lib/deck.ts, e.g. "AS", "10H", "RJ"
+    place: cardPlace,
+    playerId: v.optional(v.id("players")), // the holder, when place is "hand"
+    /** Order within its place: the Deck's top is the lowest; Hands and the Board in arrival order. */
+    position: v.number(),
+    faceUp: v.boolean(),
+  }).index("by_roomId", ["roomId"]),
+
+  /** Card moves in Activity, alongside transfers. Append-only, like transfers. */
+  cardMoves: defineTable({
+    roomId: v.id("rooms"),
+    kind: cardMoveKind,
+    byPlayerId: v.optional(v.id("players")),
+    /** The Player whose Hand this is about (fold, show, reversal, leave, removal). */
+    playerId: v.optional(v.id("players")),
+    /** How many cards moved or turned over. */
+    count: v.number(),
+    /** deal: the Players dealt in, in the order they got their first card, and how many each. */
+    dealtTo: v.optional(v.array(v.id("players"))),
+    perPlayer: v.optional(v.number()),
+    /** Public: cards this move turned face up (board, show, showAll). */
+    faceUp: v.optional(v.array(faceUpCards)),
+    reversesId: v.optional(v.id("cardMoves")),
+    /** room.cardEpoch when this happened. A Fold is reversible only while it's unchanged. */
+    epoch: v.number(),
+    /**
+     * Private, never returned: the cards a fold or reversal moved and whether each was face up
+     * before, so a Reversal can put the same cards back as they were.
+     */
+    moved: v.optional(v.array(v.object({ cardId: v.id("cards"), faceUp: v.boolean() }))),
+    /** Private: where a fold or reversal put those cards, so its Reversal knows where to take them. */
+    into: v.optional(v.union(v.literal("hand"), v.literal("muck"))),
   })
     .index("by_roomId", ["roomId"])
     .index("by_reversesId", ["reversesId"]),

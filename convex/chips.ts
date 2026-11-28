@@ -2,7 +2,15 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx } from "./_generated/server";
 import { holder, target, transferKind } from "./schema";
-import { fail, findPlayer, requireHost, requireInPlay, requireNotEnded, requirePlayer } from "./lib/auth";
+import {
+  fail,
+  findPlayer,
+  requireChips,
+  requireHost,
+  requireInPlay,
+  requireNotEnded,
+  requirePlayer,
+} from "./lib/auth";
 
 // Every change to Chips goes through moveChips, so no holder can go below zero and every
 // change is recorded in Activity (the transfers table). Terms are defined in GLOSSARY.md.
@@ -49,7 +57,7 @@ function chipsOf(l: Loaded) {
 /**
  * Moves Chips from one holder to another and records the Transfer. The only code that
  * changes Chips. Callers check who may do it; this checks that it can be done:
- * a positive whole amount, the Room In Play, both holders in the Room (Players active),
+ * a positive whole amount, the Room In Play with Chips on, both holders in the Room (Players active),
  * and the source holding enough (the Bank is unlimited).
  *
  * Contributions: a Player's "send" into a Pot adds to their Contribution. A Transfer that
@@ -73,6 +81,7 @@ export async function moveChips(
   const room = await ctx.db.get("rooms", args.roomId);
   if (!room) fail("Room not found");
   requireInPlay(room);
+  requireChips(room);
   if (sameHolder(args.from, args.to)) fail("Chips must move between two different holders");
 
   const from = await loadHolder(ctx, room._id, args.from);
@@ -275,6 +284,7 @@ export const createPot = mutation({
   handler: async (ctx, args) => {
     const { room } = await requireHost(ctx, args.roomId, args.deviceId);
     requireNotEnded(room);
+    requireChips(room);
     const name = args.name.trim();
     if (name.length < 1 || name.length > 24) fail("Pot name must be 1 to 24 characters");
     const pots = await ctx.db
@@ -288,48 +298,59 @@ export const createPot = mutation({
 
 export const MAX_ACTIVITY = 200;
 
-/** Activity, newest first. Empty for anyone not in the Room. */
+/** A Transfer as Activity shows it. */
+export const transferEntry = v.object({
+  _id: v.id("transfers"),
+  _creationTime: v.number(),
+  kind: transferKind,
+  from: holder,
+  to: holder,
+  amount: v.number(),
+  byPlayerId: v.union(v.id("players"), v.null()),
+  reversesId: v.union(v.id("transfers"), v.null()),
+  /** The Reversal of this Transfer, if it has been reversed. */
+  reversedById: v.union(v.id("transfers"), v.null()),
+});
+
+export type TransferEntry = Infer<typeof transferEntry>;
+
+/** The page size for Activity: 50 by default, between 1 and MAX_ACTIVITY. */
+export function activityLimit(limit: number | undefined) {
+  return limit === undefined || !Number.isFinite(limit) ? 50 : Math.min(MAX_ACTIVITY, Math.max(1, Math.floor(limit)));
+}
+
+/** Newest first. A Reversal is always newer than what it reverses, so it's in the same page. */
+export function transferEntries(rows: Doc<"transfers">[]): TransferEntry[] {
+  const reversedBy = new Map<Id<"transfers">, Id<"transfers">>();
+  for (const r of rows) if (r.reversesId) reversedBy.set(r.reversesId, r._id);
+  return rows.map((r) => ({
+    _id: r._id,
+    _creationTime: r._creationTime,
+    kind: r.kind,
+    from: r.from,
+    to: r.to,
+    amount: r.amount,
+    byPlayerId: r.byPlayerId ?? null,
+    reversesId: r.reversesId ?? null,
+    reversedById: reversedBy.get(r._id) ?? null,
+  }));
+}
+
+/**
+ * Transfers only, newest first. Empty for anyone not in the Room. api.activity.feed is the
+ * whole Activity, with card moves too.
+ */
 export const activity = query({
   args: { deviceId: v.string(), roomId: v.id("rooms"), limit: v.optional(v.number()) },
-  returns: v.array(
-    v.object({
-      _id: v.id("transfers"),
-      _creationTime: v.number(),
-      kind: transferKind,
-      from: holder,
-      to: holder,
-      amount: v.number(),
-      byPlayerId: v.union(v.id("players"), v.null()),
-      reversesId: v.union(v.id("transfers"), v.null()),
-      /** The Reversal of this Transfer, if it has been reversed. */
-      reversedById: v.union(v.id("transfers"), v.null()),
-    }),
-  ),
+  returns: v.array(transferEntry),
   handler: async (ctx, args) => {
     const found = await findPlayer(ctx, args.roomId, args.deviceId);
     if (!found) return [];
-    const limit =
-      args.limit === undefined || !Number.isFinite(args.limit)
-        ? 50
-        : Math.min(MAX_ACTIVITY, Math.max(1, Math.floor(args.limit)));
     const rows = await ctx.db
       .query("transfers")
       .withIndex("by_roomId", (q) => q.eq("roomId", args.roomId))
       .order("desc")
-      .take(limit);
-    // A Reversal is always newer than what it reverses, so it's in this page too.
-    const reversedBy = new Map<Id<"transfers">, Id<"transfers">>();
-    for (const r of rows) if (r.reversesId) reversedBy.set(r.reversesId, r._id);
-    return rows.map((r) => ({
-      _id: r._id,
-      _creationTime: r._creationTime,
-      kind: r.kind,
-      from: r.from,
-      to: r.to,
-      amount: r.amount,
-      byPlayerId: r.byPlayerId ?? null,
-      reversesId: r.reversesId ?? null,
-      reversedById: reversedBy.get(r._id) ?? null,
-    }));
+      .take(activityLimit(args.limit));
+    return transferEntries(rows);
   },
 });

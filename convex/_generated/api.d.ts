@@ -8,9 +8,12 @@
  * @module
  */
 
+import type * as activity from "../activity.js";
 import type * as bearings from "../bearings.js";
+import type * as cards from "../cards.js";
 import type * as chips from "../chips.js";
 import type * as lib_auth from "../lib/auth.js";
+import type * as lib_deck from "../lib/deck.js";
 import type * as presence from "../presence.js";
 import type * as rooms from "../rooms.js";
 
@@ -21,9 +24,12 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  activity: typeof activity;
   bearings: typeof bearings;
+  cards: typeof cards;
   chips: typeof chips;
   "lib/auth": typeof lib_auth;
+  "lib/deck": typeof lib_deck;
   presence: typeof presence;
   rooms: typeof rooms;
 }>;

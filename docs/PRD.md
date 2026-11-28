@@ -86,5 +86,5 @@ The first iteration of the Deck is aimed at **Texas Hold'em and other poker vari
 
 - **Frontend:** Vite, React 19, TypeScript and TanStack Router (`/`, `/join`, `/r/$roomId`). Deployed as a static site to GitHub Pages at `/cards/`, with a `404.html` copy of the app so routes work on refresh.
 - **Backend:** Convex. Every change to Chips happens in one mutation, so balances can never go negative and Activity can't drift out of step with them. Mutations take the caller's `deviceId` and look up their Player in that Room. Queries never return `deviceId`.
-- **Data model** (see `convex/schema.ts`): `rooms`, `players`, `pots`, `transfers` (the Activity), `bearings`, plus the presence component.
+- **Data model** (see `convex/schema.ts`): `rooms`, `players`, `pots`, `transfers` and `cardMoves` (together the Activity), `cards` (one row per card in the Deck), `bearings`, plus the presence component.
 - **Tests:** Vitest with `convex-test` for backend rules, and Vitest for the pure geometry and layout functions.
