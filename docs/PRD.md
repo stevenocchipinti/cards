@@ -10,7 +10,7 @@ When people play cards in person, the chips and the paperwork get in the way. Ca
 
 **In v1:** Rooms, joining, Seating Order, Chips, Pots, the Bank, Transfers and Host tools, in both tap mode and compass mode.
 
-**Later (not v1):** a shared deck of cards (the next milestone after v1), working out Bearings nobody has measured, Dealer as a separate role, custom avatars or colours, hidden Chip counts, game-specific helpers such as automatic side pots, and Rooms that end after a long period of inactivity.
+**Later (not v1):** a shared deck of cards (Milestone 2, below), working out Bearings nobody has measured, Dealer as a separate role, custom avatars or colours, hidden Chip counts, game-specific helpers such as automatic side pots, and Rooms that end after a long period of inactivity.
 
 ## Users and identity
 
@@ -63,6 +63,24 @@ Mockup: https://claude.ai/artifact/GEk5sG31hmBmNSXQ33TzNN (private to the owner)
   - Targets outside the 60° are pinned small to the left or right edge, with ‹ or ›.
   - **Bearings:** you aim at a Target and long-press it to lock its direction. Bearings are stored per Player and Target in Convex. Targets with no Bearing yet use their tap-mode position.
 - **HOST button:** opens the dealer tray (Bank, Award, New Pot, Correction, Remove, Hand over, End Room) and the full **Activity log**, where any entry can be reversed.
+
+## Milestone 2: Cards
+
+The first iteration of the Deck is aimed at **Texas Hold'em and other poker variants** that need only Deal and Show, such as Omaha and Stud. The phone is the deck: no physical cards are involved. Like Chips, the app follows no game rules. It doesn't know what a flop is or what a complete Hand looks like.
+
+- **Turning it on:** in the Lobby, the Host turns **Cards** and **Chips** on or off. Chips is on by default, so existing Rooms behave as before. Each feature's UI only appears when it's on.
+- **Deck:** a standard 52 cards, and the Host can add 2 Jokers in the Lobby. When the Room goes In Play it starts shuffled, with every Hand empty.
+- **Places:** the **Deck** (face down, shared), each Player's **Hand**, the **Board** (face up, everyone sees it) and the **Muck** (face down, nobody sees it).
+- **Hidden means hidden:** the server shuffles, and it never sends a hidden card to anyone except the Player holding it. Being Host gives no view of other Hands, the Deck order or the Muck.
+- **Deal (Host only):** pick a number of cards. By default every Player is dealt in, Away Players included, and the Host can untick anyone sitting out first. Cards go out one at a time around the Seating Order and are added to whatever the Player already holds. The Host can also deal 1 or 3 cards face up to the Board. There are no burn cards. A Deal that needs more cards than the Deck holds is refused, never done partly.
+- **Fold (Player):** moves the Player's whole Hand face down to the Muck. The Host can reverse it from Activity until the next Shuffle.
+- **Show:** a Player turns their whole Hand face up. The Host can make everyone Show, which turns over every Hand that hasn't Folded. A Show can't be undone.
+- **Shuffle (Host only):** gathers every card from the Hands, the Board and the Muck into the Deck and puts it in a new random order. A misdeal is fixed by Shuffling and dealing again.
+- **Leave or Remove:** the Player's Hand goes to the Muck. A Player who joins mid-hand has no cards until the next Deal.
+- **Activity:** card moves appear in the same feed as Transfers. Cards nobody else can see are never named ("Sam folded", "Host dealt 2 to 5 Players"), and face-up cards are ("Board: 7♥ 8♣ K♦", "Sam showed A♠ K♠").
+- **Screen:** the Board sits in the middle of the felt, above the Pots. Your Hand sits in your rail above the chip buttons, face down until you hold to peek, with Fold and Show next to it. Players in the ring show small card backs when they hold cards, and their faces once they've Shown. The Host tray gets a Cards section: Deal, Deal to Board, Everyone Shows and Shuffle.
+
+**Not in this iteration:** showing or mucking single cards (needed for draw poker), Players drawing their own cards or passing them by aiming, undoing a Deal, Show or Shuffle, Dealer as a separate role, and several or stripped decks.
 
 ## Architecture
 

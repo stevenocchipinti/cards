@@ -1,6 +1,6 @@
 # Cards
 
-A phone-based companion for in-person games played with cards and chips: people in the same physical space join a Room together and pass Chips to each other by pointing their phone at the recipient, or by tapping. Like a real deck and set of chips, it tracks Chips, not game rules: the people at the table run the game.
+A phone-based companion for in-person games played with cards and chips: people in the same physical space join a Room together and pass Chips to each other by pointing their phone at the recipient, or by tapping, and are dealt cards from a shared Deck. Like a real deck and set of chips, it tracks Chips and cards, not game rules: the people at the table run the game.
 
 ## Language
 
@@ -37,11 +37,11 @@ A Player whose device isn't currently connected. They're shown greyed out but st
 _Avoid_: Offline, disconnected, inactive
 
 **Leave**:
-A Player choosing to stop being part of the Room. Unlike being Away, it's deliberate and final: their Chips go back to the Bank, and if they join again they're a new Player with zero Chips.
+A Player choosing to stop being part of the Room. Unlike being Away, it's deliberate and final: their Chips go back to the Bank, their Hand goes to the Muck, and if they join again they're a new Player with zero Chips.
 _Avoid_: Quit, exit, disconnect
 
 **Remove**:
-The Host taking a Player out of the Room, reclaiming their Chips into the Bank.
+The Host taking a Player out of the Room, reclaiming their Chips into the Bank and their Hand into the Muck.
 _Avoid_: Kick, ban
 
 ### Chips
@@ -75,7 +75,7 @@ Chips moving from one holder to another. It takes effect immediately, shows in t
 _Avoid_: Payment, send, bet
 
 **Reversal**:
-A Transfer by the Host that undoes a specific earlier Transfer, started from that Transfer in Activity. It adds a new entry rather than erasing the old one, so a Reversal can itself be reversed.
+The Host undoing a specific earlier Transfer or Fold, started from its entry in Activity. It adds a new entry rather than erasing the old one, so a Reversal can itself be reversed. A Fold can only be reversed until the next Shuffle.
 _Avoid_: Undo, refund, rollback
 
 **Correction**:
@@ -83,8 +83,42 @@ A Transfer by the Host of any amount from any holder to any other, for fixing th
 _Avoid_: Adjustment, override
 
 **Activity**:
-The shared feed of every Transfer in the Room, visible to all Players.
+The shared feed of every Transfer and card move in the Room, visible to all Players. Cards nobody else can see are never named in it.
 _Avoid_: Log, history, ledger
+
+### Cards
+
+**Deck**:
+The Room's single set of playing cards: a standard 52, plus 2 Jokers if the Host adds them in the Lobby. Like Chips, cards follow no game rules: the people at the table run the game.
+_Avoid_: Pack, shoe
+
+**Hand**:
+The cards a Player holds. Only that Player sees their faces until they choose to show them.
+_Avoid_: Hole cards (that's poker-specific), holding
+
+**Board**:
+The face-up cards in the middle that every Player sees, such as poker's community cards.
+_Avoid_: Table (that's the Room), community, river
+
+**Muck**:
+The face-down pile of cards out of play, such as folded Hands. Nobody sees its cards, not even the Host.
+_Avoid_: Discard, burn pile
+
+**Deal**:
+The Host moving cards from the Deck: some number to each chosen Player's Hand, one at a time around the Seating Order, or face up to the Board. Every Player is chosen by default, and the Host can untick anyone sitting out.
+_Avoid_: Draw (reserved for a Player taking their own card, which comes later)
+
+**Show**:
+A Player turning their whole Hand face up for everyone. The Host can also make every Player Show at once.
+_Avoid_: Reveal, flip
+
+**Fold**:
+A Player giving up their Hand, which moves it face down to the Muck. Only the Host can undo it, with a Reversal.
+_Avoid_: Discard, pass
+
+**Shuffle**:
+The Host gathering every card back into the Deck and putting it in a new random order.
+_Avoid_: Reset, collect
 
 ### Spatial
 
