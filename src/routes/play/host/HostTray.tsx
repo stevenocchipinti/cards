@@ -7,6 +7,7 @@ import { holderChips } from "../../../lib/hostTray.ts";
 import type { HostTrayContext } from "../PlayScreen.tsx";
 import { targetName, type TargetRef } from "../targets.ts";
 import { ActivityLog } from "./ActivityLog.tsx";
+import { CardsSection } from "./CardsSection.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { HolderSelect } from "./HolderSelect.tsx";
 import { AwardPanel, CorrectionPanel, GivePanel, NewPotPanel, ReclaimPanel, type PanelProps } from "./Panels.tsx";
@@ -25,11 +26,12 @@ type Confirm = "remove" | "handOver" | "end";
 
 /**
  * The dealer tray (docs/PRD.md › Host powers): the Bank, Awards, Corrections, Pots, Removing
- * a Player, handing over Host, Ending the Room, and the Activity log. Only the Host sees it,
+ * a Player, handing over Host, Ending the Room, and the Activity log, with the Cards section
+ * (Deal, Deal to Board, Everyone Shows, Shuffle) first when Cards is on. Only the Host sees it,
  * and the Bank lives only here. It starts from the Target tapped on the Play screen, and the
  * Host can pick another without closing it.
  */
-export function HostTray({ view, target, clearTarget, close }: HostTrayContext) {
+export function HostTray({ view, online, target, clearTarget, close }: HostTrayContext) {
   const ref = useModal();
   const titleId = useId();
   const [selected, setSelected] = useState<TargetRef | null>(target);
@@ -55,7 +57,8 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
   const potsWithChips = view.pots.filter((p) => p.chips > 0).length;
   const roomArgs = { deviceId: getDeviceId(), roomId: view.room._id };
   // The Bank, Awards, Corrections and Pots belong to Chips; Cards (#21) adds its own section.
-  const { chips } = resolveFeatures(view.room);
+  const features = resolveFeatures(view.room);
+  const { chips } = features;
 
   function open(p: PanelName) {
     setDone(null);
@@ -96,10 +99,13 @@ export function HostTray({ view, target, clearTarget, close }: HostTrayContext) 
           ×
         </button>
       </header>
-      {chips && (
-        <p className="tray__bank">
-          Bank: {(view.bank?.chipsOut ?? 0).toLocaleString("en")} Chips out · unlimited
-        </p>
+      {!Panel && features.cards && <CardsSection view={view} online={online} />}
+      {chips ? (
+        <h3 className="tray__sec">
+          Chips <small>Bank: {(view.bank?.chipsOut ?? 0).toLocaleString("en")} Chips out · unlimited</small>
+        </h3>
+      ) : (
+        !Panel && features.cards && <h3 className="tray__sec">Room</h3>
       )}
 
       {Panel ? (

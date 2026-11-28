@@ -19,6 +19,8 @@ import { ringPlayers, sameTarget, tapRingLayout, targetName, type RingLayout, ty
 /** What the dealer tray (#7) gets when the Host opens it. */
 export type HostTrayContext = {
   view: RoomView;
+  /** Who's connected (presence), to mark Away Players; undefined while loading. */
+  online: Set<string> | undefined;
   /** The Target tapped (or aimed at) on the Play screen, e.g. who to Award a Pot to. */
   target: TargetRef | null;
   clearTarget: () => void;
@@ -154,6 +156,7 @@ export function PlayScreen({
       {hostOpen &&
         (renderHostTray ?? ((ctx) => <HostTrayPlaceholder onClose={ctx.close} />))({
           view,
+          online,
           target,
           clearTarget: () => setSelected(null),
           close: () => setHostOpen(false),

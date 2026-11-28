@@ -695,7 +695,22 @@ dialog.tray:modal, dialog.log:modal { overscroll-behavior: contain; }
 dialog.tray::backdrop, dialog.log::backdrop { background: rgb(0 0 0 / 0.5); overflow: hidden; overscroll-behavior: contain; }
 .tray__head, .log__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .tray__title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 20px; color: var(--gold); letter-spacing: 1px; }
-.tray__bank { margin: 0; font-size: 13px; font-weight: 700; color: var(--tray-ink); }
+.tray__sec { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 6px 0 0; font-family: var(--font-display); font-weight: 400; font-size: 17px; color: var(--gold); letter-spacing: 0.5px; }
+.tray__sec small { font-family: var(--font-body); font-weight: 700; font-size: 12px; color: var(--tray-muted); letter-spacing: 0; text-align: right; }
+.tray__section { display: flex; flex-direction: column; gap: 10px; }
+.tray__box { display: flex; flex-direction: column; gap: 10px; padding: 12px; border-radius: 12px; background: rgb(255 255 255 / 0.06); }
+.tray__box-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tray__box-top b { font-size: 15px; font-weight: 800; color: var(--tray-ink); }
+.stepper { display: flex; align-items: center; gap: 8px; }
+.stepper output { min-width: 28px; text-align: center; font-family: var(--font-display); font-size: 26px; color: var(--ink); }
+.round-btn:disabled { cursor: default; opacity: 0.4; }
+.ticks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tick { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 12px 0 8px; border-radius: 999px; border: 2px solid rgb(255 255 255 / 0.25); background: transparent; color: var(--ink); font-weight: 800; font-size: 14px; cursor: pointer; }
+.tick[aria-pressed="true"] { border-color: var(--gold); }
+.tick__box { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; border-radius: 5px; border: 2px solid rgb(255 255 255 / 0.5); font-size: 13px; line-height: 1; }
+.tick[aria-pressed="true"] .tick__box { border-color: var(--gold); background: var(--gold); color: var(--ink-dark); }
+.tick .avatar { border-width: 2px; box-shadow: none; }
+.tick em { font-style: normal; font-size: 12px; color: var(--tray-muted); }
 .tray__menu, .tray__panel { display: flex; flex-direction: column; gap: 10px; }
 .tray__panel-title { margin: 0; font-family: var(--font-display); font-weight: 400; font-size: 18px; color: var(--gold); letter-spacing: 0.5px; }
 .tray__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
