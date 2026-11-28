@@ -1,0 +1,10 @@
+{
+  // The table CLI runs in Node (native type stripping), so it gets Node's types, not the DOM's.
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "lib": ["ES2023", "DOM"],
+    "types": ["node"],
+    "erasableSyntaxOnly": true
+  },
+  "include": ["."]
+}

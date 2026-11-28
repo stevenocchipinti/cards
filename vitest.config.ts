@@ -5,6 +5,6 @@ export default defineConfig({
     // Convex function tests need the edge runtime; pure src/ logic runs fine there too.
     environment: "edge-runtime",
     server: { deps: { inline: ["convex-test"] } },
-    include: ["convex/**/*.test.ts", "src/**/*.test.ts"],
+    include: ["convex/**/*.test.ts", "src/**/*.test.ts", "scripts/**/*.test.ts"],
   },
 });

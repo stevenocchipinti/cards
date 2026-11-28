@@ -32,6 +32,12 @@ Start here, whatever tool you are.
 - **UI:** a portrait phone layout in the green felt game style. Use the CSS tokens in `src/styles.css`. Buttons must be real `<button>`s at least 44px tall.
 - The Convex dev deployment is synced by `npx convex dev`. If it isn't running, `npx convex dev --once` pushes once and regenerates `convex/_generated`.
 
+## Seeing the app
+
+- **To get a Room in a given state** (dealt, flop, folded, mid-bet), use `npm run table`, never hand-clicking. It makes fake Players and plays them through the public API. `npm run table -- help` lists the commands. `look` prints the table from any seat, and `urls` gives dev-site links that open a tab as that Player (`?device=`, honoured in dev builds only). It reads the deployment from `.env.local`, so a worktree needs a copy of it.
+- **The dev deployment is shared**, and the live site runs on it until #10 lands. Rebase onto `main` before you push functions to it (`npx convex dev`), because pushing from an older branch rolls back newer backend changes for everyone.
+- End the Rooms you made when you're done: `npm run table -- as host end`.
+
 ## Convex
 
 <!-- convex-ai-start -->
