@@ -1,7 +1,7 @@
 /// <reference types="vite/client" />
 import { convexTest } from "convex-test";
 import { describe, expect, test } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 
@@ -181,8 +181,16 @@ describe("dealToBoard", () => {
     await s.t.mutation(api.cards.dealToBoard, { ...s.as(HOST), count: 1 });
     expect((await s.view(BOB))!.board).toEqual(top.slice(0, 4));
     const feed = await s.feed(BOB);
-    expect(feed[0]).toMatchObject({ kind: "board", faceUp: [{ playerId: null, cards: [top[3]] }] });
-    expect(feed[1]).toMatchObject({ kind: "board", faceUp: [{ playerId: null, cards: top.slice(0, 3) }] });
+    expect(feed[0]).toMatchObject({
+      kind: "board",
+      faceUp: [{ playerId: null, cards: [top[3]] }],
+      board: top.slice(0, 4),
+    });
+    expect(feed[1]).toMatchObject({
+      kind: "board",
+      faceUp: [{ playerId: null, cards: top.slice(0, 3) }],
+      board: top.slice(0, 3),
+    });
     await expect(s.t.mutation(api.cards.dealToBoard, { ...s.as(ALICE), count: 1 })).rejects.toThrow(/Only the Host/);
     await expect(s.t.mutation(api.cards.dealToBoard, { ...s.as(HOST), count: 49 })).rejects.toThrow(/only has 48/);
   });
@@ -407,5 +415,62 @@ describe("activity feed", () => {
       "transfer:starting",
     ]);
     expect(await s.t.query(api.activity.feed, { ...s.as(BOB), limit: 2 })).toHaveLength(2);
+  });
+
+  test("numbers every entry from one sequence across Transfers and card moves", async () => {
+    const s = await setup();
+    await s.t.mutation(api.cards.dealToBoard, { ...s.as(HOST), count: 1 });
+    await s.t.mutation(api.chips.send, { ...s.as(ALICE), to: { kind: "player", playerId: s.bob }, amount: 10 });
+    await s.t.mutation(api.cards.shuffle, s.as(HOST));
+    // Three Starting Chips Transfers, then the Board, the send and the Shuffle.
+    expect((await s.feed(BOB)).map((e) => e.seq)).toEqual([6, 5, 4, 3, 2, 1]);
+  });
+
+  test("pages past 200 entries by number, and still links Reversals and Folds off the page", async () => {
+    const s = await setup();
+    await s.t.mutation(api.cards.deal, { ...s.as(HOST), playerIds: [s.alice], count: 2 });
+    const foldId = await s.t.mutation(api.cards.fold, s.as(ALICE)); // #5
+    const sendId = await s.t.mutation(api.chips.send, {
+      ...s.as(ALICE),
+      to: { kind: "player", playerId: s.bob },
+      amount: 1,
+    }); // #6
+    for (let i = 0; i < 200; i++) {
+      await s.t.mutation(api.chips.send, { ...s.as(BOB), to: { kind: "player", playerId: s.alice }, amount: 1 });
+    }
+    const undoId = await s.t.mutation(api.cards.reverse, { ...s.as(HOST), moveId: foldId }); // #207
+    await s.t.mutation(api.cards.reverse, { ...s.as(HOST), moveId: undoId }); // #208
+    await s.t.mutation(api.chips.reverse, { ...s.as(HOST), transferId: sendId }); // #209
+
+    const newest = await s.t.query(api.activity.feed, { ...s.as(HOST), limit: 3 });
+    expect(newest.map((e) => e.seq)).toEqual([209, 208, 207]);
+    expect(newest[0]).toMatchObject({ type: "transfer", reversesId: sendId, reversesSeq: 6 });
+    expect(newest[1]).toMatchObject({ kind: "reversal", reversesSeq: 207, undoesFold: false });
+    expect(newest[2]).toMatchObject({ kind: "reversal", reversesSeq: 5, undoesFold: true, reversedBySeq: 208 });
+
+    const older = await s.t.query(api.activity.feed, { ...s.as(HOST), limit: 200, before: 207 });
+    expect(older).toHaveLength(200);
+    expect(older[0]!.seq).toBe(206);
+    const oldest = await s.t.query(api.activity.feed, { ...s.as(HOST), limit: 200, before: older[199]!.seq! });
+    expect(oldest.map((e) => e.seq)).toEqual([6, 5, 4, 3, 2, 1]);
+    expect(oldest[0]).toMatchObject({ _id: sendId, reversedById: expect.any(String), reversedBySeq: 209 });
+    expect(oldest[1]).toMatchObject({ _id: foldId, reversedBySeq: 207, reversible: false });
+
+    const between = await s.t.query(api.activity.feed, { ...s.as(HOST), limit: 200, from: 5, before: 7 });
+    expect(between.map((e) => e.seq)).toEqual([6, 5]);
+  });
+
+  test("backfillSeq numbers entries from before numbering, oldest first", async () => {
+    const s = await setup();
+    await s.t.mutation(api.cards.dealToBoard, { ...s.as(HOST), count: 1 });
+    await s.t.mutation(api.chips.send, { ...s.as(ALICE), to: { kind: "player", playerId: s.bob }, amount: 10 });
+    const before = await s.feed(BOB);
+    await s.t.run(async (ctx) => {
+      for (const t of await ctx.db.query("transfers").collect()) await ctx.db.patch("transfers", t._id, { seq: undefined });
+      for (const m of await ctx.db.query("cardMoves").collect()) await ctx.db.patch("cardMoves", m._id, { seq: undefined });
+    });
+    expect((await s.feed(BOB)).every((e) => e.seq === null)).toBe(true);
+    await s.t.mutation(internal.activity.backfillSeq, {});
+    expect(await s.feed(BOB)).toEqual(before);
   });
 });

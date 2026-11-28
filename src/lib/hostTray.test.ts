@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { ActivityHolder } from "./activityText";
 import {
   activityNote,
-  activityNumbers,
   cardReverseCheck,
   holderChips,
   holderKey,
@@ -98,35 +97,21 @@ describe("cardReverseCheck", () => {
   });
 });
 
-describe("activityNumbers and activityNote", () => {
-  const page = [{ _id: "c" }, { _id: "b" }, { _id: "a" }];
-  const numbers = activityNumbers(page);
-  it("numbers oldest first from 1", () => {
-    expect([...numbers]).toEqual([
-      ["c", 3],
-      ["b", 2],
-      ["a", 1],
-    ]);
-  });
-  it("counts Transfers and card moves alike", () => {
-    const mixed = [{ _id: "fold" }, { _id: "transfer" }, { _id: "deal" }];
-    expect(activityNumbers(mixed).get("fold")).toBe(3);
-    expect(activityNumbers(mixed).get("deal")).toBe(1);
-  });
-  it("names the Transfer a Reversal reverses, and the one that reversed it", () => {
-    expect(activityNote({ reversesId: "a", reversedById: null }, numbers)).toBe("Reversal of #1");
-    expect(activityNote({ reversesId: null, reversedById: "b" }, numbers)).toBe("Reversed by #2");
-    expect(activityNote({ reversesId: "a", reversedById: "c" }, numbers)).toBe(
+describe("activityNote", () => {
+  const plain = { reversesId: null, reversesSeq: null, reversedById: null, reversedBySeq: null };
+  it("names the entry a Reversal reverses, and the one that reversed it, by number", () => {
+    expect(activityNote({ ...plain, reversesId: "a", reversesSeq: 1 })).toBe("Reversal of #1");
+    expect(activityNote({ ...plain, reversedById: "b", reversedBySeq: 2 })).toBe("Reversed by #2");
+    expect(activityNote({ reversesId: "a", reversesSeq: 1, reversedById: "c", reversedBySeq: 3 })).toBe(
       "Reversal of #1 · Reversed by #3",
     );
   });
-  it("copes with a Transfer older than the page", () => {
-    expect(activityNote({ reversesId: "old", reversedById: null }, numbers)).toBe(
-      "Reversal of an earlier entry",
-    );
+  it("copes with entries from before numbering", () => {
+    expect(activityNote({ ...plain, reversesId: "old" })).toBe("Reversal of an earlier entry");
+    expect(activityNote({ ...plain, reversedById: "old" })).toBe("Reversed");
   });
-  it("is null for a plain Transfer", () => {
-    expect(activityNote({ reversesId: null, reversedById: null }, numbers)).toBeNull();
+  it("is null for a plain entry", () => {
+    expect(activityNote(plain)).toBeNull();
   });
 });
 

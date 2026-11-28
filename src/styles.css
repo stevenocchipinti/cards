@@ -906,3 +906,4 @@ dialog.log[open] { display: flex; flex-direction: column; gap: 12px; }
   cursor: pointer;
 }
 .log__reverse:disabled { border-color: rgb(255 255 255 / 0.15); color: #8f7d69; cursor: default; }
+.log__more { display: flex; justify-content: center; }

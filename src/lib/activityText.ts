@@ -90,7 +90,11 @@ export type CardMoveEntry = {
   dealtTo: ReadonlyArray<string> | null;
   perPlayer: number | null;
   faceUp: ReadonlyArray<{ playerId: string | null; cards: ReadonlyArray<string> }>;
+  /** board: the whole Board after the Deal. Missing or null on entries from before it was kept. */
+  board?: ReadonlyArray<string> | null;
   reversesId: string | null;
+  /** reversal: whether it undoes a Fold (the server follows the chain). Null when unknown. */
+  undoesFold?: boolean | null;
 };
 
 /** Any entry in api.activity.feed. */
@@ -125,7 +129,8 @@ function undoesFold(entry: CardMoveEntry, find: (id: string) => CardMoveEntry | 
 
 /**
  * A card move as lines of text: one, except Everyone Shows, which is one line per Player.
- * `find` looks up another card move on the page, so a Reversal can say what it undid.
+ * A Reversal says what it undid from `undoesFold`, or failing that by following reversesId
+ * through `find`, which looks up another card move on the page.
  */
 export function cardMoveLines(
   entry: CardMoveEntry,
@@ -142,6 +147,12 @@ export function cardMoveLines(
     }
     case "board": {
       const cards = entry.faceUp.flatMap((f) => f.cards);
+      const board = entry.board ?? [];
+      if (board.length > 0 && cards.length > 0) {
+        // The first Deal to an empty Board: the new cards are the whole Board.
+        if (board.length === cards.length) return [`Host dealt the Board: ${cardsText(board)}`];
+        return [`Host dealt ${cardsText(cards)} · Board: ${cardsText(board)}`];
+      }
       return [
         cards.length > 0
           ? `Host dealt ${entry.count} to the Board: ${cardsText(cards)}`
@@ -156,7 +167,7 @@ export function cardMoveLines(
     case "shuffle":
       return ["Host shuffled the Deck"];
     case "reversal": {
-      const undoes = undoesFold(entry, find);
+      const undoes = entry.undoesFold ?? undoesFold(entry, find);
       const whose = who === "You" ? "your" : `${who}'s`;
       if (undoes === false) return [`Host folded ${whose} Hand again`];
       if (undoes === true) return [`Host reversed ${whose} Fold`];

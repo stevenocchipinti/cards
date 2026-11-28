@@ -12,6 +12,7 @@ import type * as activity from "../activity.js";
 import type * as bearings from "../bearings.js";
 import type * as cards from "../cards.js";
 import type * as chips from "../chips.js";
+import type * as lib_activitySeq from "../lib/activitySeq.js";
 import type * as lib_auth from "../lib/auth.js";
 import type * as lib_deck from "../lib/deck.js";
 import type * as presence from "../presence.js";
@@ -28,6 +29,7 @@ declare const fullApi: ApiFromModules<{
   bearings: typeof bearings;
   cards: typeof cards;
   chips: typeof chips;
+  "lib/activitySeq": typeof lib_activitySeq;
   "lib/auth": typeof lib_auth;
   "lib/deck": typeof lib_deck;
   presence: typeof presence;

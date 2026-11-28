@@ -77,28 +77,21 @@ export function cardReverseCheck(
 }
 
 /**
- * Activity numbers, oldest = #1, for a page of entries (Transfers and card moves) listed newest
- * first. They're stable while the whole Activity fits in the page (api.activity.feed returns up
- * to 200).
+ * The sub-label under an Activity row, e.g. "Reversal of #3", or null for none. The numbers are
+ * each entry's `seq` from api.activity.feed, which the server fills in even off the page.
  */
-export function activityNumbers(newestFirst: ReadonlyArray<{ _id: string }>): Map<string, number> {
-  const n = newestFirst.length;
-  return new Map(newestFirst.map((e, i) => [e._id, n - i]));
-}
-
-/** The sub-label under an Activity row, e.g. "Reversal of #3", or null for none. */
-export function activityNote(
-  entry: { reversesId: string | null; reversedById: string | null },
-  numbers: ReadonlyMap<string, number>,
-): string | null {
+export function activityNote(entry: {
+  reversesId: string | null;
+  reversesSeq: number | null;
+  reversedById: string | null;
+  reversedBySeq: number | null;
+}): string | null {
   const parts: string[] = [];
   if (entry.reversesId !== null) {
-    const n = numbers.get(entry.reversesId);
-    parts.push(n === undefined ? "Reversal of an earlier entry" : `Reversal of #${n}`);
+    parts.push(entry.reversesSeq === null ? "Reversal of an earlier entry" : `Reversal of #${entry.reversesSeq}`);
   }
   if (entry.reversedById !== null) {
-    const n = numbers.get(entry.reversedById);
-    parts.push(n === undefined ? "Reversed" : `Reversed by #${n}`);
+    parts.push(entry.reversedBySeq === null ? "Reversed" : `Reversed by #${entry.reversedBySeq}`);
   }
   return parts.length > 0 ? parts.join(" · ") : null;
 }

@@ -2,6 +2,7 @@ import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { buildDeck, dealOrder, MAX_DECK, shuffle as shuffled } from "./lib/deck";
+import { nextActivitySeq } from "./lib/activitySeq";
 import { cardsOn, fail, findPlayer, requireCards, requireHost, requireInPlay, requirePlayer } from "./lib/auth";
 import type { cardMoveKind } from "./schema";
 
@@ -49,9 +50,15 @@ async function record(
   ctx: MutationCtx,
   room: Doc<"rooms">,
   kind: CardMoveKind,
-  fields: Omit<Doc<"cardMoves">, "_id" | "_creationTime" | "roomId" | "kind" | "epoch">,
+  fields: Omit<Doc<"cardMoves">, "_id" | "_creationTime" | "roomId" | "seq" | "kind" | "epoch">,
 ) {
-  return await ctx.db.insert("cardMoves", { roomId: room._id, kind, epoch: room.cardEpoch ?? 0, ...fields });
+  return await ctx.db.insert("cardMoves", {
+    roomId: room._id,
+    seq: await nextActivitySeq(ctx, room._id),
+    kind,
+    epoch: room.cardEpoch ?? 0,
+    ...fields,
+  });
 }
 
 /** Builds the Room's Deck in a new random order with every Hand empty. Called at Start. */
@@ -142,7 +149,8 @@ export const dealToBoard = mutation({
     if (args.count > deck.length) {
       fail(`The Deck only has ${deck.length} card${deck.length === 1 ? "" : "s"} left`);
     }
-    let position = nextPosition(all, (c) => c.place === "board");
+    const board = all.filter((c) => c.place === "board");
+    let position = nextPosition(board, () => true);
     const dealt = deck.slice(0, args.count);
     for (const c of dealt) {
       await ctx.db.patch("cards", c._id, { place: "board", position: position++, faceUp: true });
@@ -151,6 +159,7 @@ export const dealToBoard = mutation({
       byPlayerId: host._id,
       count: dealt.length,
       faceUp: [{ cards: dealt.map((c) => c.card) }],
+      board: [...board, ...dealt].map((c) => c.card),
     });
   },
 });
@@ -373,6 +382,8 @@ export const cardMoveEntry = v.object({
   type: v.literal("cards"),
   _id: v.id("cardMoves"),
   _creationTime: v.number(),
+  /** Its number in the Room's Activity, shared with Transfers. Null only for rows older than numbering. */
+  seq: v.union(v.number(), v.null()),
   kind: v.union(
     v.literal("deal"),
     v.literal("board"),
@@ -394,33 +405,77 @@ export const cardMoveEntry = v.object({
   perPlayer: v.union(v.number(), v.null()),
   /** Cards this move turned face up: the Board's (playerId null) or a shown Hand's. */
   faceUp: v.array(v.object({ playerId: v.union(v.id("players"), v.null()), cards: v.array(v.string()) })),
+  /** board: the whole Board after this Deal. Null for other kinds and for older entries. */
+  board: v.union(v.array(v.string()), v.null()),
   reversesId: v.union(v.id("cardMoves"), v.null()),
+  reversesSeq: v.union(v.number(), v.null()),
   reversedById: v.union(v.id("cardMoves"), v.null()),
+  reversedBySeq: v.union(v.number(), v.null()),
+  /**
+   * reversal: true when it undoes a Fold, false when it Folds the Hand again (a Reversal of a
+   * Reversal). Null for other kinds.
+   */
+  undoesFold: v.union(v.boolean(), v.null()),
   /** Whether the Host can reverse it now (a Fold, or a Reversal of one, before the next Shuffle). */
   reversible: v.boolean(),
 });
 
 export type CardMoveEntry = Infer<typeof cardMoveEntry>;
 
-/** The public view of card moves for Activity. Never includes the private `moved` cards. */
+/** How many Reversals of Reversals undoesFold follows back before giving up. */
+const MAX_REVERSAL_CHAIN = 100;
+
+/**
+ * The public view of card moves for Activity, newest first. Never includes the private `moved`
+ * cards. On the newest page (`newest`) every Reversal of a row is in the page too; on an older
+ * page it's looked up, as is anything a Reversal points back to.
+ */
 export async function cardMoveEntries(
   ctx: QueryCtx,
   room: Doc<"rooms">,
   rows: Doc<"cardMoves">[],
+  newest: boolean,
 ): Promise<CardMoveEntry[]> {
-  const reversedBy = new Map<Id<"cardMoves">, Id<"cardMoves">>();
-  for (const r of rows) if (r.reversesId) reversedBy.set(r.reversesId, r._id);
+  const known = new Map<Id<"cardMoves">, Doc<"cardMoves"> | null>(rows.map((r) => [r._id, r]));
+  const load = async (id: Id<"cardMoves">) => {
+    if (!known.has(id)) known.set(id, await ctx.db.get("cardMoves", id));
+    return known.get(id) ?? null;
+  };
+  const reversedBy = new Map<Id<"cardMoves">, Doc<"cardMoves">>();
+  for (const r of rows) if (r.reversesId) reversedBy.set(r.reversesId, r);
   const players = new Map<Id<"players">, Doc<"players"> | null>();
   for (const r of rows) {
     if (r.playerId && !players.has(r.playerId)) players.set(r.playerId, await ctx.db.get("players", r.playerId));
   }
-  return rows.map((r) => {
-    const reversedById = reversedBy.get(r._id) ?? null;
+
+  // Follows a Reversal back to its Fold: each hop flips between undoing and redoing it.
+  async function undoesFold(r: Doc<"cardMoves">): Promise<boolean | null> {
+    let undoes = true;
+    let at: Doc<"cardMoves"> | null = r;
+    for (let hops = 0; at?.kind === "reversal" && at.reversesId && hops < MAX_REVERSAL_CHAIN; hops++) {
+      at = await load(at.reversesId);
+      if (at?.kind === "fold") return undoes;
+      undoes = !undoes;
+    }
+    return null;
+  }
+
+  const entries: CardMoveEntry[] = [];
+  for (const r of rows) {
+    let reversal = reversedBy.get(r._id) ?? null;
+    if (!reversal && !newest && (r.kind === "fold" || r.kind === "reversal")) {
+      reversal = await ctx.db
+        .query("cardMoves")
+        .withIndex("by_reversesId", (q) => q.eq("reversesId", r._id))
+        .first();
+    }
+    const original = r.reversesId ? await load(r.reversesId) : null;
     const player = r.playerId ? (players.get(r.playerId) ?? null) : null;
-    return {
+    entries.push({
       type: "cards" as const,
       _id: r._id,
       _creationTime: r._creationTime,
+      seq: r.seq ?? null,
       kind: r.kind,
       byPlayerId: r.byPlayerId ?? null,
       playerId: r.playerId ?? null,
@@ -428,9 +483,14 @@ export async function cardMoveEntries(
       dealtTo: r.dealtTo ?? null,
       perPlayer: r.perPlayer ?? null,
       faceUp: (r.faceUp ?? []).map((f) => ({ playerId: f.playerId ?? null, cards: f.cards })),
+      board: r.board ?? null,
       reversesId: r.reversesId ?? null,
-      reversedById,
-      reversible: reversedById === null && reversibleNow(r, room, player) === null,
-    };
-  });
+      reversesSeq: original?.seq ?? null,
+      reversedById: reversal?._id ?? null,
+      reversedBySeq: reversal?.seq ?? null,
+      undoesFold: r.kind === "reversal" ? await undoesFold(r) : null,
+      reversible: reversal === null && reversibleNow(r, room, player) === null,
+    });
+  }
+  return entries;
 }

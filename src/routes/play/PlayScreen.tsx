@@ -10,14 +10,13 @@ import { cappedAmount, sendBarState } from "../../lib/sendBar.ts";
 import { isAway, type RoomView } from "../room/types.ts";
 import { ActivityTicker } from "./ActivityTicker.tsx";
 import { Board, HandRow } from "./Cards.tsx";
-import { HostTrayPlaceholder } from "./HostTrayPlaceholder.tsx";
 import { Pots } from "./Pots.tsx";
 import { Rail } from "./Rail.tsx";
 import { Ring, SEAT_BELOW_CENTRE_PX, SEAT_CARDS_EXTRA_PX } from "./Ring.tsx";
 import { TopBar } from "./TopBar.tsx";
 import { ringPlayers, sameTarget, tapRingLayout, targetName, type RingLayout, type TargetRef } from "./targets.ts";
 
-/** What the dealer tray (#7) gets when the Host opens it. */
+/** What the dealer tray gets when the Host opens it. */
 export type HostTrayContext = {
   view: RoomView;
   /** Who's connected (presence), to mark Away Players; undefined while loading. */
@@ -43,8 +42,8 @@ type Props = {
   overlay?: ReactNode;
   /** Compass mode (#9): a line on the felt under the Activity (a hint or why it fell back). */
   feltNote?: ReactNode;
-  /** The dealer tray (#7). Until then, a placeholder. */
-  renderHostTray?: (ctx: HostTrayContext) => ReactNode;
+  /** The dealer tray, shown when the Host opens it. */
+  renderHostTray: (ctx: HostTrayContext) => ReactNode;
 };
 
 /**
@@ -181,7 +180,7 @@ export function PlayScreen({
       {overlay}
       <LeaveDialog view={view} open={leaving} onClose={() => setLeaving(false)} />
       {hostOpen &&
-        (renderHostTray ?? ((ctx) => <HostTrayPlaceholder onClose={ctx.close} />))({
+        renderHostTray({
           view,
           online,
           target,

@@ -105,6 +105,11 @@ export default defineSchema({
   /** The Activity feed. Append-only: a Reversal is a new row pointing at the old one. */
   transfers: defineTable({
     roomId: v.id("rooms"),
+    /**
+     * The entry's number in the Room's Activity, shared with cardMoves (lib/activitySeq.ts).
+     * Optional only for rows from before it existed (see activity.backfillSeq).
+     */
+    seq: v.optional(v.number()),
     kind: transferKind,
     from: holder,
     to: holder,
@@ -121,7 +126,7 @@ export default defineSchema({
       v.array(v.object({ potId: v.id("pots"), playerId: v.id("players"), delta: v.number() })),
     ),
   })
-    .index("by_roomId", ["roomId"])
+    .index("by_roomId_and_seq", ["roomId", "seq"])
     .index("by_reversesId", ["reversesId"]),
 
   /**
@@ -142,6 +147,8 @@ export default defineSchema({
   /** Card moves in Activity, alongside transfers. Append-only, like transfers. */
   cardMoves: defineTable({
     roomId: v.id("rooms"),
+    /** The entry's number in the Room's Activity, shared with transfers (lib/activitySeq.ts). */
+    seq: v.optional(v.number()),
     kind: cardMoveKind,
     byPlayerId: v.optional(v.id("players")),
     /** The Player whose Hand this is about (fold, show, reversal, leave, removal). */
@@ -153,6 +160,8 @@ export default defineSchema({
     perPlayer: v.optional(v.number()),
     /** Public: cards this move turned face up (board, show, showAll). */
     faceUp: v.optional(v.array(faceUpCards)),
+    /** board: the whole Board after this Deal, in order. Public, since it's all face up. */
+    board: v.optional(v.array(v.string())),
     reversesId: v.optional(v.id("cardMoves")),
     /** room.cardEpoch when this happened. A Fold is reversible only while it's unchanged. */
     epoch: v.number(),
@@ -164,7 +173,7 @@ export default defineSchema({
     /** Private: where a fold or reversal put those cards, so its Reversal knows where to take them. */
     into: v.optional(v.union(v.literal("hand"), v.literal("muck"))),
   })
-    .index("by_roomId", ["roomId"])
+    .index("by_roomId_and_seq", ["roomId", "seq"])
     .index("by_reversesId", ["reversesId"]),
 
   /** The heading a Player's phone pointed along to face a Target, locked by that Player. */

@@ -1,6 +1,7 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, type MutationCtx } from "./_generated/server";
+import { mutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { nextActivitySeq } from "./lib/activitySeq";
 import { holder, target, transferKind } from "./schema";
 import {
   fail,
@@ -144,6 +145,7 @@ export async function moveChips(
 
   return await ctx.db.insert("transfers", {
     roomId: room._id,
+    seq: await nextActivitySeq(ctx, room._id),
     kind: args.kind,
     from: args.from,
     to: args.to,
@@ -301,14 +303,19 @@ export const MAX_ACTIVITY = 200;
 export const transferEntry = v.object({
   _id: v.id("transfers"),
   _creationTime: v.number(),
+  /** Its number in the Room's Activity. Null only for rows older than numbering. */
+  seq: v.union(v.number(), v.null()),
   kind: transferKind,
   from: holder,
   to: holder,
   amount: v.number(),
   byPlayerId: v.union(v.id("players"), v.null()),
   reversesId: v.union(v.id("transfers"), v.null()),
-  /** The Reversal of this Transfer, if it has been reversed. */
+  /** The number of the Transfer this reverses, so the log can say "Reversal of #3". */
+  reversesSeq: v.union(v.number(), v.null()),
+  /** The Reversal of this Transfer, if it has been reversed, and its number. */
   reversedById: v.union(v.id("transfers"), v.null()),
+  reversedBySeq: v.union(v.number(), v.null()),
 });
 
 export type TransferEntry = Infer<typeof transferEntry>;
@@ -318,20 +325,42 @@ export function activityLimit(limit: number | undefined) {
   return limit === undefined || !Number.isFinite(limit) ? 50 : Math.min(MAX_ACTIVITY, Math.max(1, Math.floor(limit)));
 }
 
-/** Newest first. A Reversal is always newer than what it reverses, so it's in the same page. */
-export function transferEntries(rows: Doc<"transfers">[]): TransferEntry[] {
-  const reversedBy = new Map<Id<"transfers">, Id<"transfers">>();
-  for (const r of rows) if (r.reversesId) reversedBy.set(r.reversesId, r._id);
-  return rows.map((r) => ({
-    _id: r._id,
-    _creationTime: r._creationTime,
-    kind: r.kind,
-    from: r.from,
-    to: r.to,
-    amount: r.amount,
-    byPlayerId: r.byPlayerId ?? null,
-    reversesId: r.reversesId ?? null,
-    reversedById: reversedBy.get(r._id) ?? null,
-  }));
+/**
+ * Newest first. A Reversal is always newer than what it reverses, so on the newest page
+ * (`newest`) every Reversal of a row is in the page too; on an older page it's looked up.
+ */
+export async function transferEntries(
+  ctx: QueryCtx,
+  rows: Doc<"transfers">[],
+  newest: boolean,
+): Promise<TransferEntry[]> {
+  const byId = new Map(rows.map((r) => [r._id, r]));
+  const reversedBy = new Map<Id<"transfers">, Doc<"transfers">>();
+  for (const r of rows) if (r.reversesId) reversedBy.set(r.reversesId, r);
+  const entries: TransferEntry[] = [];
+  for (const r of rows) {
+    let reversal = reversedBy.get(r._id) ?? null;
+    if (!reversal && !newest) {
+      reversal = await ctx.db
+        .query("transfers")
+        .withIndex("by_reversesId", (q) => q.eq("reversesId", r._id))
+        .first();
+    }
+    const original = r.reversesId ? (byId.get(r.reversesId) ?? (await ctx.db.get("transfers", r.reversesId))) : null;
+    entries.push({
+      _id: r._id,
+      _creationTime: r._creationTime,
+      seq: r.seq ?? null,
+      kind: r.kind,
+      from: r.from,
+      to: r.to,
+      amount: r.amount,
+      byPlayerId: r.byPlayerId ?? null,
+      reversesId: r.reversesId ?? null,
+      reversesSeq: original?.seq ?? null,
+      reversedById: reversal?._id ?? null,
+      reversedBySeq: reversal?.seq ?? null,
+    });
+  }
+  return entries;
 }
-

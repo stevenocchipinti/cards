@@ -89,6 +89,15 @@ describe("cardMoveLines", () => {
       "Host dealt 1 to the Board: 10♠",
     ]);
   });
+  it("names the whole Board after the Deal, when the entry kept it", () => {
+    const flop = move("board", { count: 3, faceUp: [{ playerId: null, cards: ["7H", "8C", "KD"] }], board: ["7H", "8C", "KD"] });
+    expect(cardMoveLines(flop, names)).toEqual(["Host dealt the Board: 7♥ 8♣ K♦"]);
+    const turn = move("board", { count: 1, faceUp: [{ playerId: null, cards: ["9S"] }], board: ["7H", "8C", "KD", "9S"] });
+    expect(cardMoveLines(turn, names)).toEqual(["Host dealt 9♠ · Board: 7♥ 8♣ K♦ 9♠"]);
+    // Older entries have no Board kept, and read as before.
+    const old = move("board", { count: 1, faceUp: [{ playerId: null, cards: ["9S"] }], board: null });
+    expect(cardMoveLines(old, names)).toEqual(["Host dealt 1 to the Board: 9♠"]);
+  });
   it("words Fold, Show and Shuffle", () => {
     expect(cardMoveLines(move("fold", { playerId: "sue", count: 2 }), names)).toEqual(["Sue folded"]);
     const show = move("show", { playerId: "sue", count: 2, faceUp: [{ playerId: "sue", cards: ["AS", "KS"] }] });
@@ -124,6 +133,12 @@ describe("cardMoveLines", () => {
     expect(cardMoveLines(page[1]!, names, find)).toEqual(["Host reversed Sue's Fold"]);
     expect(cardMoveLines(page[0]!, names, find)).toEqual(["Host folded Sue's Hand again"]);
     expect(cardMoveLines(page[0]!, names)).toEqual(["Host reversed Sue's cards"]);
+  });
+  it("trusts the server's undoesFold, so a Fold off the page still reads right", () => {
+    const undo = move("reversal", { playerId: "sue", reversesId: "gone", undoesFold: true });
+    expect(cardMoveLines(undo, names)).toEqual(["Host reversed Sue's Fold"]);
+    const redo = move("reversal", { playerId: "sue", reversesId: "gone", undoesFold: false });
+    expect(cardMoveLines(redo, names)).toEqual(["Host folded Sue's Hand again"]);
   });
   it("can call me You", () => {
     const me = { ...names, meId: "sue" };
