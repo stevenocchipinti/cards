@@ -1,10 +1,9 @@
 import { v, type Infer } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
-import { mutation, query, type MutationCtx } from "./_generated/server";
+import { mutation, type MutationCtx } from "./_generated/server";
 import { holder, target, transferKind } from "./schema";
 import {
   fail,
-  findPlayer,
   requireChips,
   requireHost,
   requireInPlay,
@@ -336,21 +335,3 @@ export function transferEntries(rows: Doc<"transfers">[]): TransferEntry[] {
   }));
 }
 
-/**
- * Transfers only, newest first. Empty for anyone not in the Room. api.activity.feed is the
- * whole Activity, with card moves too.
- */
-export const activity = query({
-  args: { deviceId: v.string(), roomId: v.id("rooms"), limit: v.optional(v.number()) },
-  returns: v.array(transferEntry),
-  handler: async (ctx, args) => {
-    const found = await findPlayer(ctx, args.roomId, args.deviceId);
-    if (!found) return [];
-    const rows = await ctx.db
-      .query("transfers")
-      .withIndex("by_roomId", (q) => q.eq("roomId", args.roomId))
-      .order("desc")
-      .take(activityLimit(args.limit));
-    return transferEntries(rows);
-  },
-});

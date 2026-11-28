@@ -7,9 +7,9 @@ import { findPlayer } from "./lib/auth";
 // Activity (GLOSSARY.md): every Transfer and card move in the Room, in one feed.
 
 /**
- * The whole Activity, newest first: Transfers ({ type: "transfer", ... }, the same fields as
- * api.chips.activity) and card moves ({ type: "cards", ... }). Cards nobody else can see are
- * never named. Empty for anyone not in the Room.
+ * The whole Activity, newest first: Transfers ({ type: "transfer", ... }) and card moves
+ * ({ type: "cards", ... }). Cards nobody else can see are never named. Empty for anyone not in
+ * the Room.
  */
 export const feed = query({
   args: { deviceId: v.string(), roomId: v.id("rooms"), limit: v.optional(v.number()) },

@@ -3,6 +3,7 @@ import type { ActivityHolder } from "./activityText";
 import {
   activityNote,
   activityNumbers,
+  cardReverseCheck,
   holderChips,
   holderKey,
   parseAmount,
@@ -73,6 +74,30 @@ describe("reverseCheck", () => {
   });
 });
 
+describe("cardReverseCheck", () => {
+  const fold = (fields: Partial<Parameters<typeof cardReverseCheck>[0]> = {}) => ({
+    kind: "fold" as const,
+    playerId: "sue",
+    reversible: false,
+    reversedById: null,
+    ...fields,
+  });
+  it("offers Reverse on a Fold the server says is reversible", () => {
+    expect(cardReverseCheck(fold({ reversible: true }), table)).toEqual({ canReverse: true, reason: null });
+    expect(cardReverseCheck(fold({ kind: "reversal", reversible: true }), table)?.canReverse).toBe(true);
+  });
+  it("says why not", () => {
+    expect(cardReverseCheck(fold({ reversedById: "r" }), table)?.reason).toBe("Already reversed");
+    expect(cardReverseCheck(fold({ playerId: "bob" }), table)?.reason).toBe("Bob is no longer in the Room");
+    expect(cardReverseCheck(fold(), table)?.reason).toBe("Not after a Shuffle");
+  });
+  it("is null for moves that can never be reversed", () => {
+    for (const kind of ["deal", "board", "show", "showAll", "shuffle", "leave", "removal"] as const) {
+      expect(cardReverseCheck(fold({ kind, reversible: false }), table)).toBeNull();
+    }
+  });
+});
+
 describe("activityNumbers and activityNote", () => {
   const page = [{ _id: "c" }, { _id: "b" }, { _id: "a" }];
   const numbers = activityNumbers(page);
@@ -83,20 +108,25 @@ describe("activityNumbers and activityNote", () => {
       ["a", 1],
     ]);
   });
+  it("counts Transfers and card moves alike", () => {
+    const mixed = [{ _id: "fold" }, { _id: "transfer" }, { _id: "deal" }];
+    expect(activityNumbers(mixed).get("fold")).toBe(3);
+    expect(activityNumbers(mixed).get("deal")).toBe(1);
+  });
   it("names the Transfer a Reversal reverses, and the one that reversed it", () => {
-    expect(activityNote({ kind: "reversal", reversesId: "a", reversedById: null }, numbers)).toBe("Reversal of #1");
-    expect(activityNote({ kind: "send", reversesId: null, reversedById: "b" }, numbers)).toBe("Reversed by #2");
-    expect(activityNote({ kind: "reversal", reversesId: "a", reversedById: "c" }, numbers)).toBe(
+    expect(activityNote({ reversesId: "a", reversedById: null }, numbers)).toBe("Reversal of #1");
+    expect(activityNote({ reversesId: null, reversedById: "b" }, numbers)).toBe("Reversed by #2");
+    expect(activityNote({ reversesId: "a", reversedById: "c" }, numbers)).toBe(
       "Reversal of #1 · Reversed by #3",
     );
   });
   it("copes with a Transfer older than the page", () => {
-    expect(activityNote({ kind: "reversal", reversesId: "old", reversedById: null }, numbers)).toBe(
-      "Reversal of an earlier Transfer",
+    expect(activityNote({ reversesId: "old", reversedById: null }, numbers)).toBe(
+      "Reversal of an earlier entry",
     );
   });
   it("is null for a plain Transfer", () => {
-    expect(activityNote({ kind: "send", reversesId: null, reversedById: null }, numbers)).toBeNull();
+    expect(activityNote({ reversesId: null, reversedById: null }, numbers)).toBeNull();
   });
 });
 

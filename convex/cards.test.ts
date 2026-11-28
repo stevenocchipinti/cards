@@ -210,7 +210,6 @@ describe("privacy", () => {
       const results = [
         await s.view(deviceId),
         await s.feed(deviceId),
-        await s.t.query(api.chips.activity, s.as(deviceId)),
         await s.t.query(api.rooms.getRoom, { deviceId, roomId: s.roomId }),
       ];
       const seen = strings(results);
@@ -375,12 +374,5 @@ describe("activity feed", () => {
       "transfer:starting",
     ]);
     expect(await s.t.query(api.activity.feed, { ...s.as(BOB), limit: 2 })).toHaveLength(2);
-    // The Transfers-only query is unchanged.
-    expect((await s.t.query(api.chips.activity, s.as(BOB))).map((e) => e.kind)).toEqual([
-      "send",
-      "starting",
-      "starting",
-      "starting",
-    ]);
   });
 });

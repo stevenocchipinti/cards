@@ -7,6 +7,14 @@ import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
+/** The Transfers in api.activity.feed, newest first. */
+async function transfers(
+  t: ReturnType<typeof convexTest>,
+  args: { deviceId: string; roomId: Id<"rooms">; limit?: number },
+) {
+  return (await t.query(api.activity.feed, args)).flatMap((e) => (e.type === "transfer" ? [e] : []));
+}
+
 const HOST = "device-host-1";
 const ALICE = "device-alice-1";
 const BOB = "device-bob-1";
@@ -51,7 +59,7 @@ describe("send", () => {
     });
     expect(await s.chipsOf(s.alice)).toBe(70);
     expect(await s.chipsOf(s.bob)).toBe(130);
-    const feed = await s.t.query(api.chips.activity, { deviceId: BOB, roomId: s.roomId });
+    const feed = await transfers(s.t, { deviceId: BOB, roomId: s.roomId });
     expect(feed).toHaveLength(1);
     expect(feed[0]).toMatchObject({
       kind: "send",
@@ -134,7 +142,7 @@ describe("Host tools", () => {
   test("non-Hosts are refused every Host tool", async () => {
     const s = await setup();
     await s.t.mutation(api.chips.send, { deviceId: ALICE, roomId: s.roomId, to: pot(s.pot), amount: 10 });
-    const [first] = await s.t.query(api.chips.activity, { deviceId: ALICE, roomId: s.roomId });
+    const [first] = await transfers(s.t, { deviceId: ALICE, roomId: s.roomId });
     const base = { deviceId: ALICE, roomId: s.roomId };
     const attempts = [
       s.t.mutation(api.chips.award, { ...base, potId: s.pot, playerId: s.alice, amount: 10 }),
@@ -216,7 +224,7 @@ describe("Host tools", () => {
 
 describe("reverse", () => {
   async function lastTransferId(s: Awaited<ReturnType<typeof setup>>) {
-    const [latest] = await s.t.query(api.chips.activity, { deviceId: HOST, roomId: s.roomId, limit: 1 });
+    const [latest] = await transfers(s.t, { deviceId: HOST, roomId: s.roomId, limit: 1 });
     return latest!._id;
   }
 
@@ -237,7 +245,7 @@ describe("reverse", () => {
     expect(await s.chipsOf(s.alice)).toBe(70);
     expect(await s.chipsOf(s.bob)).toBe(130);
 
-    const feed = await s.t.query(api.chips.activity, { deviceId: ALICE, roomId: s.roomId });
+    const feed = await transfers(s.t, { deviceId: ALICE, roomId: s.roomId });
     expect(feed.map((r) => r._id)).toEqual([again, reversal, sent]);
     expect(feed[0]).toMatchObject({ kind: "reversal", reversesId: reversal, reversedById: null });
     expect(feed[1]).toMatchObject({ kind: "reversal", reversesId: sent, reversedById: again });
@@ -369,13 +377,13 @@ describe("activity", () => {
     for (let i = 1; i <= 5; i++) {
       await s.t.mutation(api.chips.send, { deviceId: ALICE, roomId: s.roomId, to: player(s.bob), amount: i });
     }
-    const feed = await s.t.query(api.chips.activity, { deviceId: BOB, roomId: s.roomId, limit: 3 });
+    const feed = await transfers(s.t, { deviceId: BOB, roomId: s.roomId, limit: 3 });
     expect(feed.map((r) => r.amount)).toEqual([5, 4, 3]);
     for (const limit of [0, -1, NaN, 1e9]) {
-      const rows = await s.t.query(api.chips.activity, { deviceId: BOB, roomId: s.roomId, limit });
+      const rows = await transfers(s.t, { deviceId: BOB, roomId: s.roomId, limit });
       expect(rows.length).toBeGreaterThan(0);
       expect(rows.length).toBeLessThanOrEqual(200);
     }
-    expect(await s.t.query(api.chips.activity, { deviceId: "device-stranger", roomId: s.roomId })).toEqual([]);
+    expect(await transfers(s.t, { deviceId: "device-stranger", roomId: s.roomId })).toEqual([]);
   });
 });

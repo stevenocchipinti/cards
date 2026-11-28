@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { activityText, type ActivityEntry, type ActivityNames } from "./activityText";
+import {
+  activityLines,
+  activityText,
+  cardMoveFinder,
+  cardMoveLines,
+  type ActivityEntry,
+  type ActivityNames,
+  type CardMoveEntry,
+} from "./activityText";
 
 const names: ActivityNames = {
   players: new Map([
@@ -52,5 +60,87 @@ describe("activityText", () => {
     const who = { kind: "player", playerId: "gone" } as const;
     const where = { kind: "pot", potId: "gone" } as const;
     expect(activityText(e("send", who, where, 3), names)).toBe("Someone → a Pot 3");
+  });
+});
+
+const move = (kind: CardMoveEntry["kind"], fields: Partial<CardMoveEntry> = {}): CardMoveEntry => ({
+  kind,
+  playerId: null,
+  count: 0,
+  dealtTo: null,
+  perPlayer: null,
+  faceUp: [],
+  reversesId: null,
+  ...fields,
+});
+
+describe("cardMoveLines", () => {
+  it("never names dealt cards", () => {
+    const deal = move("deal", { count: 10, dealtTo: ["ann", "bob", "sue", "x", "y"], perPlayer: 2 });
+    expect(cardMoveLines(deal, names)).toEqual(["Host dealt 2 to 5 Players"]);
+    expect(cardMoveLines(move("deal", { count: 3, dealtTo: ["bob"], perPlayer: 3 }), names)).toEqual([
+      "Host dealt 3 to Bob",
+    ]);
+  });
+  it("names the cards dealt to the Board", () => {
+    const board = move("board", { count: 3, faceUp: [{ playerId: null, cards: ["7H", "8C", "KD"] }] });
+    expect(cardMoveLines(board, names)).toEqual(["Host dealt 3 to the Board: 7♥ 8♣ K♦"]);
+    expect(cardMoveLines(move("board", { count: 1, faceUp: [{ playerId: null, cards: ["10S"] }] }), names)).toEqual([
+      "Host dealt 1 to the Board: 10♠",
+    ]);
+  });
+  it("words Fold, Show and Shuffle", () => {
+    expect(cardMoveLines(move("fold", { playerId: "sue", count: 2 }), names)).toEqual(["Sue folded"]);
+    const show = move("show", { playerId: "sue", count: 2, faceUp: [{ playerId: "sue", cards: ["AS", "KS"] }] });
+    expect(cardMoveLines(show, names)).toEqual(["Sue showed A♠ K♠"]);
+    expect(cardMoveLines(move("shuffle"), names)).toEqual(["Host shuffled the Deck"]);
+  });
+  it("gives Everyone Shows one line per Player", () => {
+    const all = move("showAll", {
+      count: 4,
+      faceUp: [
+        { playerId: "ann", cards: ["2C", "RJ"] },
+        { playerId: "bob", cards: ["QH", "QD"] },
+      ],
+    });
+    expect(cardMoveLines(all, names)).toEqual(["Ann showed 2♣ Joker", "Bob showed Q♥ Q♦"]);
+  });
+  it("sends a Hand to the Muck on Leave and Remove", () => {
+    expect(cardMoveLines(move("leave", { playerId: "bob", count: 2 }), names)).toEqual([
+      "Bob left: 2 cards to the Muck",
+    ]);
+    expect(cardMoveLines(move("removal", { playerId: "bob", count: 1 }), names)).toEqual([
+      "Host removed Bob: 1 card to the Muck",
+    ]);
+  });
+  it("says what a Fold Reversal undid, following the chain back to the Fold", () => {
+    const page = [
+      { _id: "r2", type: "cards" as const, ...move("reversal", { playerId: "sue", count: 2, reversesId: "r1" }) },
+      { _id: "r1", type: "cards" as const, ...move("reversal", { playerId: "sue", count: 2, reversesId: "f" }) },
+      { _id: "f", type: "cards" as const, ...move("fold", { playerId: "sue", count: 2 }) },
+    ];
+    const find = cardMoveFinder(page);
+    expect(cardMoveLines(page[2]!, names, find)).toEqual(["Sue folded"]);
+    expect(cardMoveLines(page[1]!, names, find)).toEqual(["Host reversed Sue's Fold"]);
+    expect(cardMoveLines(page[0]!, names, find)).toEqual(["Host folded Sue's Hand again"]);
+    expect(cardMoveLines(page[0]!, names)).toEqual(["Host reversed Sue's cards"]);
+  });
+  it("can call me You", () => {
+    const me = { ...names, meId: "sue" };
+    expect(cardMoveLines(move("fold", { playerId: "sue" }), me)).toEqual(["You folded"]);
+    expect(cardMoveLines(move("show", { playerId: "sue", faceUp: [{ playerId: "sue", cards: ["AS"] }] }), me)).toEqual([
+      "You showed A♠",
+    ]);
+    const find = cardMoveFinder([{ _id: "f", type: "cards", ...move("fold", { playerId: "sue" }) }]);
+    expect(cardMoveLines(move("reversal", { playerId: "sue", reversesId: "f" }), me, find)).toEqual([
+      "Host reversed your Fold",
+    ]);
+  });
+});
+
+describe("activityLines", () => {
+  it("narrows on type", () => {
+    expect(activityLines({ type: "transfer", ...e("send", ann, pot, 110) }, names)).toEqual(["Ann → Pot 110"]);
+    expect(activityLines({ type: "cards", ...move("fold", { playerId: "ann" }) }, names)).toEqual(["Ann folded"]);
   });
 });

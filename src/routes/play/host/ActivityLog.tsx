@@ -1,26 +1,27 @@
 import { useMutation, useQuery } from "convex/react";
 import { useId } from "react";
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { activityText } from "../../../lib/activityText.ts";
+import { activityLines, cardMoveFinder } from "../../../lib/activityText.ts";
 import { getDeviceId } from "../../../lib/device.ts";
-import { activityNote, activityNumbers, reverseCheck } from "../../../lib/hostTray.ts";
+import { activityNote, activityNumbers, cardReverseCheck, reverseCheck } from "../../../lib/hostTray.ts";
 import type { RoomView } from "../../room/types.ts";
 import { useModal } from "./useModal.ts";
 import { useRun } from "./useRun.ts";
 
-/** api.chips.activity's most; enough for one sitting in v1. */
+/** api.activity.feed's most; enough for one sitting in v1. */
 const LOG_LIMIT = 200;
 
 /**
  * The Host's full Activity, newest first and numbered, with Reverse on each entry
- * (docs/PRD.md › Host powers). A Reversal is a new entry, so it can be reversed in turn.
+ * (docs/PRD.md › Host powers): any Transfer, and a Fold until the next Shuffle. A Reversal is a
+ * new entry, so it can be reversed in turn.
  */
 export function ActivityLog({ view, onClose }: { view: RoomView; onClose: () => void }) {
   const ref = useModal();
   const titleId = useId();
-  const entries = useQuery(api.chips.activity, { deviceId: getDeviceId(), roomId: view.room._id, limit: LOG_LIMIT });
-  const reverse = useMutation(api.chips.reverse);
+  const entries = useQuery(api.activity.feed, { deviceId: getDeviceId(), roomId: view.room._id, limit: LOG_LIMIT });
+  const reverseTransfer = useMutation(api.chips.reverse);
+  const reverseCards = useMutation(api.cards.reverse);
   const { busy, error, run } = useRun();
   // Names, not "You": it reads as a record of the table.
   const names = {
@@ -28,9 +29,13 @@ export function ActivityLog({ view, onClose }: { view: RoomView; onClose: () => 
     pots: new Map(view.pots.map((p) => [p._id as string, p.name])),
   };
   const numbers = activityNumbers(entries ?? []);
+  const find = cardMoveFinder(entries ?? []);
 
-  function doReverse(transferId: Id<"transfers">) {
-    void run(() => reverse({ deviceId: getDeviceId(), roomId: view.room._id, transferId }));
+  function doReverse(e: NonNullable<typeof entries>[number]) {
+    const at = { deviceId: getDeviceId(), roomId: view.room._id };
+    void run(() =>
+      e.type === "transfer" ? reverseTransfer({ ...at, transferId: e._id }) : reverseCards({ ...at, moveId: e._id }),
+    );
   }
 
   return (
@@ -59,27 +64,33 @@ export function ActivityLog({ view, onClose }: { view: RoomView; onClose: () => 
         <ol className="log__list">
           {entries.map((e) => {
             const n = numbers.get(e._id)!;
-            const check = reverseCheck(e, view);
-            const note = [activityNote(e, numbers), check.reason !== "Already reversed" ? check.reason : null]
-              .filter(Boolean)
-              .join(" · ");
-            const text = activityText(e, names);
+            // null: a card move that can never be reversed, so it gets no Reverse button.
+            const check = e.type === "transfer" ? reverseCheck(e, view) : cardReverseCheck(e, view);
+            const reason = check && check.reason !== "Already reversed" ? check.reason : null;
+            const note = [activityNote(e, numbers), reason].filter(Boolean).join(" · ");
+            const lines = activityLines(e, names, find);
             return (
               <li key={e._id} className="log__row">
                 <span className="log__num">#{n}</span>
                 <div className="log__body">
-                  <span className="log__text">{text}</span>
+                  {lines.map((line, i) => (
+                    <span key={i} className="log__text">
+                      {line}
+                    </span>
+                  ))}
                   {note && <span className="log__note">{note}</span>}
                 </div>
-                <button
-                  type="button"
-                  className="log__reverse"
-                  disabled={busy || !check.canReverse}
-                  aria-label={`Reverse #${n}: ${text}`}
-                  onClick={() => doReverse(e._id)}
-                >
-                  Reverse
-                </button>
+                {check && (
+                  <button
+                    type="button"
+                    className="log__reverse"
+                    disabled={busy || !check.canReverse}
+                    aria-label={`Reverse #${n}: ${lines.join(", ")}`}
+                    onClick={() => doReverse(e)}
+                  >
+                    Reverse
+                  </button>
+                )}
               </li>
             );
           })}

@@ -2,7 +2,7 @@
 // they're tested. The server enforces all of this too; these decide what the UI offers and
 // why a button is disabled, from the live balances getRoom already gives the Host.
 
-import type { ActivityHolder, ActivityKind } from "./activityText.ts";
+import type { ActivityHolder, CardMoveKind } from "./activityText.ts";
 
 /** The parts of api.rooms.getRoom these rules read. */
 export type Table = {
@@ -27,7 +27,7 @@ function nameOf(h: ActivityHolder, table: Table): string {
   return table.players.find((p) => p._id === h.playerId)?.name ?? "That Player";
 }
 
-/** The fields of an api.chips.activity row that reversing depends on. */
+/** The fields of a Transfer in api.activity.feed that reversing depends on. */
 export type ReversibleEntry = {
   from: ActivityHolder;
   to: ActivityHolder;
@@ -60,8 +60,26 @@ export function reverseCheck(entry: ReversibleEntry, table: Table): ReverseCheck
 }
 
 /**
- * Activity numbers, oldest = #1, for a page of entries listed newest first. They're stable
- * while every Transfer in the Room fits in the page (api.chips.activity returns up to 200).
+ * Whether the Host can reverse this card move now, or null for a kind that never can be
+ * (only a Fold, or a Reversal of one, can). The server decides `reversible`; this says why not.
+ */
+export function cardReverseCheck(
+  entry: { kind: CardMoveKind; playerId: string | null; reversible: boolean; reversedById: string | null },
+  table: Table,
+): ReverseCheck | null {
+  if (entry.kind !== "fold" && entry.kind !== "reversal") return null;
+  if (entry.reversible) return { canReverse: true, reason: null };
+  if (entry.reversedById !== null) return { canReverse: false, reason: "Already reversed" };
+  const p = table.players.find((p) => p._id === entry.playerId);
+  const gone = !p || p.status !== "active";
+  if (gone) return { canReverse: false, reason: `${p?.name ?? "That Player"} is no longer in the Room` };
+  return { canReverse: false, reason: "Not after a Shuffle" };
+}
+
+/**
+ * Activity numbers, oldest = #1, for a page of entries (Transfers and card moves) listed newest
+ * first. They're stable while the whole Activity fits in the page (api.activity.feed returns up
+ * to 200).
  */
 export function activityNumbers(newestFirst: ReadonlyArray<{ _id: string }>): Map<string, number> {
   const n = newestFirst.length;
@@ -70,13 +88,13 @@ export function activityNumbers(newestFirst: ReadonlyArray<{ _id: string }>): Ma
 
 /** The sub-label under an Activity row, e.g. "Reversal of #3", or null for none. */
 export function activityNote(
-  entry: { kind: ActivityKind; reversesId: string | null; reversedById: string | null },
+  entry: { reversesId: string | null; reversedById: string | null },
   numbers: ReadonlyMap<string, number>,
 ): string | null {
   const parts: string[] = [];
   if (entry.reversesId !== null) {
     const n = numbers.get(entry.reversesId);
-    parts.push(n === undefined ? "Reversal of an earlier Transfer" : `Reversal of #${n}`);
+    parts.push(n === undefined ? "Reversal of an earlier entry" : `Reversal of #${n}`);
   }
   if (entry.reversedById !== null) {
     const n = numbers.get(entry.reversedById);

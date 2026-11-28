@@ -8,6 +8,14 @@ import schema from "./schema";
 
 const modules = import.meta.glob("./**/*.ts");
 
+/** The Transfers in api.activity.feed, newest first. */
+async function transfers(
+  t: ReturnType<typeof convexTest>,
+  args: { deviceId: string; roomId: Id<"rooms">; limit?: number },
+) {
+  return (await t.query(api.activity.feed, args)).flatMap((e) => (e.type === "transfer" ? [e] : []));
+}
+
 const HOST = "device-host-1";
 const ALICE = "device-alice-1";
 const BOB = "device-bob-1";
@@ -228,7 +236,7 @@ describe("Lobby setup", () => {
     expect(view.room.stage).toBe("inPlay");
     expect(view.players.map((p) => p.chips)).toEqual([250, 250, 250]);
     expect(view.bank).toEqual({ chipsOut: 750 });
-    const feed = await s.t.query(api.chips.activity, { deviceId: ALICE, roomId: s.roomId });
+    const feed = await transfers(s.t, { deviceId: ALICE, roomId: s.roomId });
     expect(feed).toHaveLength(3);
     expect(feed.every((r) => r.kind === "starting" && r.from.kind === "bank" && r.amount === 250)).toBe(true);
     await expect(s.t.mutation(api.rooms.startRoom, { deviceId: HOST, roomId: s.roomId })).rejects.toThrow(
@@ -240,7 +248,7 @@ describe("Lobby setup", () => {
     const s = await setup();
     await s.t.mutation(api.rooms.setStartingChips, { deviceId: HOST, roomId: s.roomId, amount: 0 });
     await s.t.mutation(api.rooms.startRoom, { deviceId: HOST, roomId: s.roomId });
-    expect(await s.t.query(api.chips.activity, { deviceId: HOST, roomId: s.roomId })).toEqual([]);
+    expect(await transfers(s.t, { deviceId: HOST, roomId: s.roomId })).toEqual([]);
   });
 });
 
@@ -252,7 +260,7 @@ describe("leaveRoom", () => {
     const view = (await s.view(HOST))!;
     expect(view.room.seatingOrder).toEqual([s.host, s.bob]);
     expect(view.bank).toEqual({ chipsOut: 2000 });
-    const [latest] = await s.t.query(api.chips.activity, { deviceId: HOST, roomId: s.roomId });
+    const [latest] = await transfers(s.t, { deviceId: HOST, roomId: s.roomId });
     expect(latest).toMatchObject({ kind: "leave", amount: 1000, from: { kind: "player", playerId: s.alice } });
     await expect(s.t.mutation(api.rooms.leaveRoom, { deviceId: ALICE, roomId: s.roomId })).rejects.toThrow(
       /not in this Room/,
@@ -262,7 +270,7 @@ describe("leaveRoom", () => {
   test("leaving the Lobby records no Transfer", async () => {
     const s = await setup();
     await s.t.mutation(api.rooms.leaveRoom, { deviceId: ALICE, roomId: s.roomId });
-    expect(await s.t.query(api.chips.activity, { deviceId: HOST, roomId: s.roomId })).toEqual([]);
+    expect(await transfers(s.t, { deviceId: HOST, roomId: s.roomId })).toEqual([]);
   });
 
   test("non-Hosts can't hand over or end the Room by leaving", async () => {
@@ -327,7 +335,7 @@ describe("Host tools", () => {
     const view = (await s.view(HOST))!;
     expect(view.room.seatingOrder).toEqual([s.host, s.alice]);
     expect(view.players.find((p) => p._id === s.bob)?.status).toBe("removed");
-    const [latest] = await s.t.query(api.chips.activity, { deviceId: HOST, roomId: s.roomId });
+    const [latest] = await transfers(s.t, { deviceId: HOST, roomId: s.roomId });
     expect(latest).toMatchObject({ kind: "removal", amount: 1000, to: { kind: "bank" } });
     await expect(
       s.t.mutation(api.rooms.removePlayer, { deviceId: HOST, roomId: s.roomId, playerId: s.bob }),
