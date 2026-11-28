@@ -56,7 +56,7 @@ export function HostTray({ view, online, target, clearTarget, close }: HostTrayC
   const otherPlayer = sel?.kind === "player" && sel.playerId !== view.me._id ? sel : null;
   const potsWithChips = view.pots.filter((p) => p.chips > 0).length;
   const roomArgs = { deviceId: getDeviceId(), roomId: view.room._id };
-  // The Bank, Awards, Corrections and Pots belong to Chips; Cards (#21) adds its own section.
+  // The Bank, Awards, Corrections and Pots belong to Chips; Cards has its own section.
   const features = resolveFeatures(view.room);
   const { chips } = features;
 
